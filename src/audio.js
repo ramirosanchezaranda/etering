@@ -1,0 +1,124 @@
+// ── Audio recording module ───────────────────────────
+
+let mediaRecorder = null;
+let audioChunks = [];
+let stream = null;
+
+/** Request microphone permission and prepare recorder */
+export async function initAudio() {
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      sampleRate: 16000,
+    },
+  });
+  return true;
+}
+
+/** Start recording */
+export function startRecording() {
+  if (!stream) throw new Error('Audio not initialized. Call initAudio() first.');
+
+  audioChunks = [];
+
+  // Prefer webm/opus, fallback to whatever is available
+  const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+    ? 'audio/webm;codecs=opus'
+    : MediaRecorder.isTypeSupported('audio/webm')
+      ? 'audio/webm'
+      : 'audio/mp4';
+
+  mediaRecorder = new MediaRecorder(stream, { mimeType });
+
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data.size > 0) audioChunks.push(e.data);
+  };
+
+  mediaRecorder.start(100); // collect every 100ms
+  return mimeType;
+}
+
+/** Stop recording and return base64 audio + mimeType */
+export function stopRecording() {
+  return new Promise((resolve) => {
+    if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+      resolve(null);
+      return;
+    }
+
+    mediaRecorder.onstop = async () => {
+      const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType });
+      const base64 = await blobToBase64(blob);
+      resolve({
+        audio: base64,
+        mimeType: mediaRecorder.mimeType,
+        blob,
+      });
+    };
+
+    mediaRecorder.stop();
+  });
+}
+
+/** Check if currently recording */
+export function isRecording() {
+  return mediaRecorder?.state === 'recording';
+}
+
+/** Release microphone */
+export function releaseAudio() {
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  }
+  mediaRecorder = null;
+}
+
+let apiKey = '';
+
+/** Set API key for STT requests */
+export function setAudioApiKey(key) {
+  apiKey = key;
+}
+
+/** Send audio to backend for STT */
+export async function transcribe(audioData) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (apiKey) headers['X-Api-Key'] = apiKey;
+
+  const res = await fetch('/api/stt', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      audio: audioData.audio,
+      mimeType: audioData.mimeType,
+    }),
+  });
+
+  if (!res.ok) {
+    let errMsg = 'Transcription failed';
+    try {
+      const err = await res.json();
+      errMsg = err.error || errMsg;
+    } catch {}
+    throw new Error(errMsg);
+  }
+
+  const data = await res.json();
+  return data.text || '';
+}
+
+// ── Helpers ──────────────────────────────────────────
+
+function blobToBase64(blob) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      // Remove data:audio/...;base64, prefix
+      const base64 = reader.result.split(',')[1];
+      resolve(base64);
+    };
+    reader.readAsDataURL(blob);
+  });
+}
