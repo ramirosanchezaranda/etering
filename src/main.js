@@ -1,6 +1,6 @@
 // ── eterIng — Main entry point ───────────────────────
 
-import { initAudio, startRecording, stopRecording, isRecording, transcribe, releaseAudio, setAudioApiKey } from './audio.js';
+import { initAudio, startRecording, stopRecording, isRecording, transcribe, releaseAudio, setAudioApiKey, isWebSpeechSupported, startWebSpeech, stopWebSpeech, isWebSpeechListening } from './audio.js';
 import { initChat, sendMessage, parseResponse, generateSummary, resetChat, setChatConfig } from './chat.js';
 import { initTTS, speak, stop as stopTTS } from './tts.js';
 import { startSession, addExchange, endSession } from './session.js';
@@ -46,6 +46,8 @@ let audioReady = false;
 let autoTTS = true;
 let ttsSpeed = 0.9;
 let currentMode = 'conversation';
+let useWebSpeech = false;   // true = browser STT, false = Groq Whisper
+let webSpeechPromise = null; // holds the Promise from startWebSpeech()
 
 // Mode labels — change block labels based on practice mode
 const MODE_LABELS = {
@@ -284,6 +286,11 @@ async function handleStart() {
       audioReady = true;
     } catch (err) {
       console.warn('Microphone not available:', err);
+      // Fallback to Web Speech API if mic init fails
+      if (isWebSpeechSupported()) {
+        useWebSpeech = true;
+        console.log('Using Web Speech API for STT (mic init failed)');
+      }
     }
   }
 
@@ -380,40 +387,73 @@ async function handleStart() {
 
 // ── Recording (PTT) ─────────────────────────────────
 async function handleRecordStart() {
-  if (isProcessing || !audioReady) return;
+  if (isProcessing) return;
+  if (!useWebSpeech && !audioReady) return;
   stopTTS();
-  startRecording();
+
+  if (useWebSpeech) {
+    // Web Speech API mode — starts recognition directly
+    webSpeechPromise = startWebSpeech();
+  } else {
+    // Server mode — record audio for Groq Whisper
+    startRecording();
+  }
+
   btnRecord.classList.add('recording');
   recordingIndicator.classList.remove('hidden');
   textInput.classList.add('hidden');
 }
 
 async function handleRecordStop() {
-  if (!isRecording()) return;
+  // Guard: check the correct recording source
+  const wasRecording = useWebSpeech ? isWebSpeechListening() : isRecording();
+  if (!wasRecording) return;
 
   btnRecord.classList.remove('recording');
   recordingIndicator.classList.add('hidden');
   textInput.classList.remove('hidden');
 
-  const audioData = await stopRecording();
-  if (!audioData) return;
+  if (useWebSpeech) {
+    // ── Web Speech API path ──
+    stopWebSpeech();
+    const text = await webSpeechPromise;
+    webSpeechPromise = null;
 
-  isProcessing = true;
-  addUserMessage('Transcribing...');
+    if (!text || text.trim().length === 0) return; // nothing captured
 
-  try {
-    const text = await transcribe(audioData);
-    if (!text || text.trim().length === 0) {
-      updateLastUserMessage("(Couldn't catch that — try again)");
-      isProcessing = false;
-      return;
-    }
-    updateLastUserMessage(text);
+    isProcessing = true;
+    addUserMessage(text);
     await processUserInput(text);
-  } catch (err) {
-    console.error('Transcription error:', err);
-    updateLastUserMessage(`⚠ ${err.message || 'Transcription failed'} — try typing instead`);
-    isProcessing = false;
+  } else {
+    // ── Groq Whisper path ──
+    const audioData = await stopRecording();
+    if (!audioData) return;
+
+    isProcessing = true;
+    addUserMessage('Transcribing...');
+
+    try {
+      const text = await transcribe(audioData);
+      if (!text || text.trim().length === 0) {
+        updateLastUserMessage("(Couldn't catch that — try again)");
+        isProcessing = false;
+        return;
+      }
+      updateLastUserMessage(text);
+      await processUserInput(text);
+    } catch (err) {
+      console.error('Transcription error:', err);
+
+      // Auto-fallback: switch to Web Speech API for future recordings
+      if (isWebSpeechSupported()) {
+        useWebSpeech = true;
+        updateLastUserMessage('⚠ Server STT unavailable — switched to browser speech. Press record again!');
+        console.log('Auto-switched to Web Speech API for STT');
+      } else {
+        updateLastUserMessage(`⚠ ${err.message || 'Transcription failed'} — try typing instead`);
+      }
+      isProcessing = false;
+    }
   }
 }
 

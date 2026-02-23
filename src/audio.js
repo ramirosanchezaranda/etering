@@ -109,6 +109,74 @@ export async function transcribe(audioData) {
   return data.text || '';
 }
 
+// ── Web Speech API (browser-native fallback STT) ─────
+const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+
+/** Check if browser supports Web Speech API */
+export function isWebSpeechSupported() {
+  return !!SpeechRecognitionAPI;
+}
+
+/**
+ * Start browser speech recognition (push-to-talk style).
+ * Returns a Promise that resolves with the transcribed text
+ * when stopWebSpeech() is called or speech ends.
+ */
+export function startWebSpeech() {
+  if (!SpeechRecognitionAPI) return Promise.resolve('');
+
+  return new Promise((resolve) => {
+    let fullTranscript = '';
+    let resolved = false;
+
+    recognition = new SpeechRecognitionAPI();
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    recognition.continuous = true;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          fullTranscript += event.results[i][0].transcript + ' ';
+        }
+      }
+    };
+
+    recognition.onerror = (event) => {
+      console.warn('WebSpeech error:', event.error);
+      if (!resolved) {
+        resolved = true;
+        recognition = null;
+        resolve(fullTranscript.trim());
+      }
+    };
+
+    recognition.onend = () => {
+      if (!resolved) {
+        resolved = true;
+        recognition = null;
+        resolve(fullTranscript.trim());
+      }
+    };
+
+    recognition.start();
+  });
+}
+
+/** Stop browser speech recognition (triggers result resolution) */
+export function stopWebSpeech() {
+  if (recognition) {
+    try { recognition.stop(); } catch {}
+  }
+}
+
+/** Check if Web Speech is currently listening */
+export function isWebSpeechListening() {
+  return recognition !== null;
+}
+
 // ── Helpers ──────────────────────────────────────────
 
 function blobToBase64(blob) {
