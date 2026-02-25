@@ -3,8 +3,10 @@
 import { initAudio, startRecording, stopRecording, isRecording, transcribe, releaseAudio, setAudioApiKey, isWebSpeechSupported, startWebSpeech, stopWebSpeech, isWebSpeechListening } from './audio.js';
 import { initChat, sendMessage, parseResponse, generateSummary, resetChat, setChatConfig } from './chat.js';
 import { initTTS, speak, stop as stopTTS } from './tts.js';
-import { startSession, addExchange, endSession } from './session.js';
-import { saveSession, saveErrors, upsertWord, setSetting, getSetting } from './db.js';
+import { startSession, addExchange, endSession, addSessionTransition } from './session.js';
+import { saveSession, saveExercises, saveErrors, upsertWord, setSetting, getSetting, upsertChallengeDay } from './db.js';
+import { createSessionMachine } from './core/session-machine.js';
+import { createTurnOrchestrator } from './core/turn-orchestrator.js';
 
 // ── DOM Elements ─────────────────────────────────────
 const setupScreen  = document.getElementById('setup-screen');
@@ -49,6 +51,10 @@ let currentMode = 'conversation';
 let useWebSpeech = false;   // true = browser STT, false = Groq Whisper
 let webSpeechPromise = null; // holds the Promise from startWebSpeech()
 
+const sessionMachine = createSessionMachine();
+const turnOrchestrator = createTurnOrchestrator({ machine: sessionMachine, sendMessage, parseResponse });
+sessionMachine.subscribe(addSessionTransition);
+
 // Mode labels — change block labels based on practice mode
 const MODE_LABELS = {
   conversation: {
@@ -67,6 +73,41 @@ const MODE_LABELS = {
     challenge: 'One more',
   },
 };
+
+function ensureTurnInputReady(source = 'text') {
+  const current = sessionMachine.getState();
+
+  if (current === 'practice_loop' && sessionMachine.can('challenge_answered')) {
+    sessionMachine.transition('challenge_answered', { source });
+  }
+
+  if (sessionMachine.getState() === 'recoverable_error' && sessionMachine.can('retry')) {
+    sessionMachine.transition('retry', { source });
+  }
+}
+
+function toLegacyAssistantShape(output) {
+  if (!output || typeof output !== 'object') return output;
+
+  const echoText = output?.echo_phrase?.text || output?.echo_phrase?.phrase || '';
+  const pauseText = typeof output?.pause_repeat === 'string'
+    ? output.pause_repeat
+    : output?.pause_repeat?.text || '';
+
+  return {
+    ...output,
+    echo_phrase: output.echo_phrase
+      ? {
+          ...output.echo_phrase,
+          phrase: echoText,
+          tip: output.echo_phrase?.deliveryTip || output.echo_phrase?.tip || '',
+        }
+      : null,
+    pause_repeat: pauseText,
+    challenge: output?.mini_challenge?.prompt || output?.challenge || '',
+    nudge: output?.soft_correction?.recast || output?.nudge || '',
+  };
+}
 
 // ── Theme ────────────────────────────────────────────
 const iconSun  = document.getElementById('icon-sun');
@@ -277,14 +318,21 @@ async function handleStart() {
   const topic = topicInput.value.trim();
   const mode = currentMode;
 
+  sessionMachine.force('setup');
+  if (sessionMachine.can('start_session')) {
+    sessionMachine.transition('start_session', { level, topic, mode });
+  }
+
   await setSetting('level', level);
 
   // Init audio on first session (requires user gesture)
+  let audioInitFailed = false;
   if (!audioReady) {
     try {
       await initAudio();
       audioReady = true;
     } catch (err) {
+      audioInitFailed = true;
       console.warn('Microphone not available:', err);
       // Fallback to Web Speech API if mic init fails
       if (isWebSpeechSupported()) {
@@ -294,8 +342,20 @@ async function handleStart() {
     }
   }
 
+  if (audioInitFailed) {
+    if (sessionMachine.can('audio_error')) {
+      sessionMachine.transition('audio_error', { fallback: useWebSpeech ? 'web_speech' : 'text_only' });
+    }
+
+    if (useWebSpeech && sessionMachine.can('mic_recovered')) {
+      sessionMachine.transition('mic_recovered', { via: 'web_speech' });
+    }
+  } else if (sessionMachine.can('audio_ready')) {
+    sessionMachine.transition('audio_ready', { via: useWebSpeech ? 'web_speech' : 'microphone' });
+  }
+
   initChat(level, topic, mode);
-  startSession(level, topic);
+  startSession(level, topic, { mode });
   messagesEl.innerHTML = '';
 
   showScreen(chatScreen);
@@ -389,6 +449,14 @@ async function handleStart() {
 async function handleRecordStart() {
   if (isProcessing) return;
   if (!useWebSpeech && !audioReady) return;
+
+  ensureTurnInputReady('voice');
+  if (sessionMachine.can('ptt_down')) {
+    sessionMachine.transition('ptt_down', {
+      provider: useWebSpeech ? 'web_speech' : 'server_stt',
+    });
+  }
+
   stopTTS();
 
   if (useWebSpeech) {
@@ -409,6 +477,12 @@ async function handleRecordStop() {
   const wasRecording = useWebSpeech ? isWebSpeechListening() : isRecording();
   if (!wasRecording) return;
 
+  if (sessionMachine.can('ptt_up')) {
+    sessionMachine.transition('ptt_up', {
+      provider: useWebSpeech ? 'web_speech' : 'server_stt',
+    });
+  }
+
   btnRecord.classList.remove('recording');
   recordingIndicator.classList.add('hidden');
   textInput.classList.remove('hidden');
@@ -419,11 +493,28 @@ async function handleRecordStop() {
     const text = await webSpeechPromise;
     webSpeechPromise = null;
 
-    if (!text || text.trim().length === 0) return; // nothing captured
+    if (!text || text.trim().length === 0) {
+      if (sessionMachine.can('stt_fail')) {
+        sessionMachine.transition('stt_fail', { reason: 'empty_web_speech' });
+      }
+      return; // nothing captured
+    }
+
+    if (sessionMachine.can('stt_ok')) {
+      sessionMachine.transition('stt_ok', {
+        text,
+        provider: 'web_speech',
+      });
+    }
 
     isProcessing = true;
     addUserMessage(text);
-    await processUserInput(text);
+    await processUserInput(text, {
+      inputSource: 'voice',
+      stt: {
+        transcript: text,
+      },
+    });
   } else {
     // ── Groq Whisper path ──
     const audioData = await stopRecording();
@@ -436,11 +527,27 @@ async function handleRecordStop() {
       const text = await transcribe(audioData);
       if (!text || text.trim().length === 0) {
         updateLastUserMessage("(Couldn't catch that — try again)");
+        if (sessionMachine.can('stt_fail')) {
+          sessionMachine.transition('stt_fail', { reason: 'empty_server_stt' });
+        }
         isProcessing = false;
         return;
       }
+
+      if (sessionMachine.can('stt_ok')) {
+        sessionMachine.transition('stt_ok', {
+          text,
+          provider: 'server_stt',
+        });
+      }
+
       updateLastUserMessage(text);
-      await processUserInput(text);
+      await processUserInput(text, {
+        inputSource: 'voice',
+        stt: {
+          transcript: text,
+        },
+      });
     } catch (err) {
       console.error('Transcription error:', err);
 
@@ -452,6 +559,12 @@ async function handleRecordStop() {
       } else {
         updateLastUserMessage(`⚠ ${err.message || 'Transcription failed'} — try typing instead`);
       }
+
+      if (sessionMachine.can('stt_fail')) {
+        sessionMachine.transition('stt_fail', {
+          reason: err?.message || 'stt_failed',
+        });
+      }
       isProcessing = false;
     }
   }
@@ -461,31 +574,61 @@ async function handleRecordStop() {
 async function handleSendText() {
   const text = textInput.value.trim();
   if (!text || isProcessing) return;
+
+  ensureTurnInputReady('text');
+  if (sessionMachine.can('text_submit')) {
+    sessionMachine.transition('text_submit', { text });
+  }
+
   stopTTS();
   textInput.value = '';
   addUserMessage(text);
-  await processUserInput(text);
+  await processUserInput(text, { inputSource: 'text' });
 }
 
 // ── Process user input ───────────────────────────────
-async function processUserInput(text) {
+async function processUserInput(text, meta = {}) {
   isProcessing = true;
   const loadingEl = addLoadingMessage();
+  const inputSource = meta.inputSource || 'text';
 
   try {
-    let fullText = '';
-    await sendMessage(text, (chunk, accumulated) => {
-      fullText = accumulated;
+    const turnResult = await turnOrchestrator.runTurn(text, (chunk, accumulated) => {
+      // reserved for streaming UI if needed
+      void chunk;
+      void accumulated;
     });
 
+    const parsed = turnResult.output;
+    const uiData = toLegacyAssistantShape(parsed);
+
     loadingEl.remove();
-    const parsed = parseResponse(fullText);
-    addAssistantMessage(parsed);
-    addExchange(text, parsed);
+    addAssistantMessage(uiData);
+
+    addExchange(text, parsed, {
+      inputSource,
+      stt: meta.stt,
+      startedAt: meta.startedAt,
+      endedAt: new Date().toISOString(),
+      turnLatencyMs: turnResult.turnLatencyMs,
+      practice: {
+        echoDone: false,
+        pauseRepeatDone: false,
+        challengeAnswered: false,
+      },
+    });
 
     // TTS — speak the reply
-    if (autoTTS && parsed.reply) {
-      speak(parsed.reply, ttsSpeed);
+    if (autoTTS && uiData.reply) {
+      if (sessionMachine.can('auto_tts')) {
+        sessionMachine.transition('auto_tts');
+      }
+      await speak(uiData.reply, ttsSpeed);
+      if (sessionMachine.can('tts_done')) {
+        sessionMachine.transition('tts_done');
+      }
+    } else if (sessionMachine.can('skip_tts')) {
+      sessionMachine.transition('skip_tts');
     }
   } catch (err) {
     console.error('Chat error:', err);
@@ -505,14 +648,18 @@ async function processUserInput(text) {
       challenge: '',
       new_words: [],
     });
+  } finally {
+    isProcessing = false;
   }
-
-  isProcessing = false;
 }
 
 // ── End session ──────────────────────────────────────
 async function handleEndSession() {
   stopTTS();
+  if (sessionMachine.can('end_session')) {
+    sessionMachine.transition('end_session');
+  }
+
   const sessionData = endSession();
   if (!sessionData) {
     showScreen(setupScreen);
@@ -523,17 +670,59 @@ async function handleEndSession() {
   showScreen(summaryScreen);
 
   try {
-    const summary = await generateSummary();
+    const summaryResult = await turnOrchestrator.runSummary(generateSummary);
+    const summary = summaryResult.summary;
 
     await saveSession({ ...sessionData, summary });
+    await saveExercises(sessionData.exercises || []);
+
+    const today = new Date();
+    const dayNumber = Math.max(1, Math.min(21, Math.ceil((sessionData.totalTurns || 1) / 3)));
+    await upsertChallengeDay({
+      challengeId: 'default_21_day',
+      dayNumber,
+      date: today.toISOString(),
+      status: 'completed',
+      required: {
+        minMinutes: 5,
+        minTurns: 3,
+        includeVoiceRecording: false,
+      },
+      result: {
+        sessionId: sessionData.id,
+        reflection: (summary.communication_wins && summary.communication_wins[0]) || 'Session completed.',
+        streakAfterCompletion: dayNumber,
+      },
+      focus: {
+        topic: sessionData.topic || '',
+        microGoalLabel: sessionData.microGoals?.[0]?.label || 'Speak every turn',
+      },
+    });
 
     if (sessionData.errors.length) {
       await saveErrors(sessionData.errors);
     }
-    if (summary?.new_vocabulary) {
-      for (const w of summary.new_vocabulary) {
-        await upsertWord(w.word, w.context, w.definition);
+
+    const vocab = Array.isArray(summary.vocabulary)
+      ? summary.vocabulary
+      : Array.isArray(summary.new_vocabulary)
+        ? summary.new_vocabulary
+        : [];
+
+    for (const w of vocab) {
+      const term = w.term || w.word;
+      if (term) {
+        await upsertWord(term, w.context || w.example || '', w.meaning_es || w.meaning || w.definition || '');
       }
+    }
+
+    turnOrchestrator.markPersistDone({
+      sessionId: sessionData.id,
+      exercises: (sessionData.exercises || []).length,
+    });
+
+    if (sessionMachine.can('reset')) {
+      sessionMachine.transition('reset');
     }
 
     renderSummary(summary, sessionData);
@@ -541,6 +730,17 @@ async function handleEndSession() {
     console.error('Summary error:', err);
     summaryContent.innerHTML = '<p style="text-align:center;color:var(--text-dim)">Couldn\'t generate summary, but your session was saved.</p>';
     await saveSession(sessionData);
+
+    if (sessionMachine.can('summary_fail')) {
+      sessionMachine.transition('summary_fail', { message: err?.message || 'summary_failed' });
+    }
+    turnOrchestrator.markPersistDone({
+      sessionId: sessionData.id,
+      fallback: true,
+    });
+    if (sessionMachine.can('reset')) {
+      sessionMachine.transition('reset');
+    }
   }
 
   resetChat();
@@ -574,13 +774,17 @@ function addAssistantMessage(parsed) {
   // Echo phrase — the core
   if (parsed.echo_phrase) {
     const ep = parsed.echo_phrase;
+    const phraseText = ep.phrase || ep.text || '';
+    const chunksText = Array.isArray(ep.chunks) ? ep.chunks.join(' | ') : (ep.chunks || '');
+    const tipText = ep.tip || ep.deliveryTip || '';
+
     html += `
       <div class="echo-block">
         <span class="section-label" style="color:var(--accent)">${escapeHtml(labels.echo)}</span>
-        <div class="echo-main">"${escapeHtml(ep.phrase)}"</div>
-        ${ep.chunks ? `<div class="echo-chunks">${escapeHtml(ep.chunks)}</div>` : ''}
-        ${ep.tip ? `<div class="echo-tip">${escapeHtml(ep.tip)}</div>` : ''}
-        <button class="speak-btn" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(ep.phrase)}">
+        <div class="echo-main">"${escapeHtml(phraseText)}"</div>
+        ${chunksText ? `<div class="echo-chunks">${escapeHtml(chunksText)}</div>` : ''}
+        ${tipText ? `<div class="echo-tip">${escapeHtml(tipText)}</div>` : ''}
+        <button class="speak-btn" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(phraseText)}">
           <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
           Listen & Echo
         </button>
@@ -654,7 +858,14 @@ function renderSummary(summary, sessionData) {
 
   const mins = Math.floor((sessionData.durationSeconds || 0) / 60);
   const userMsgCount = sessionData.messages.filter(m => m.role === 'user').length;
-  const rating = summary.stats?.fluency_rating || '—';
+  const microGoalScore = Array.isArray(summary.micro_goal_review) && summary.micro_goal_review.length
+    ? Math.round(
+        (summary.micro_goal_review.reduce((acc, g) => acc + (Number(g.completion) || 0), 0)
+          / summary.micro_goal_review.length)
+          * 10
+      )
+    : null;
+  const rating = summary.stats?.fluency_rating || (microGoalScore !== null ? `${microGoalScore}/10` : '—');
 
   let html = `
     <div class="summary-stats">
@@ -673,19 +884,33 @@ function renderSummary(summary, sessionData) {
       </div>
     </div>`;
 
+  const communicationWins = Array.isArray(summary.communication_wins)
+    ? summary.communication_wins
+    : summary.communication_wins
+      ? [summary.communication_wins]
+      : [];
+
   // Communication wins
-  if (summary.communication_wins) {
+  if (communicationWins.length) {
     html += `<div class="summary-section">
       <h3>What you did well</h3>
-      <div class="next-step" style="border-color: rgba(26,138,92,0.2); background: var(--success-soft)">${escapeHtml(summary.communication_wins)}</div>
+      <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;">
+        ${communicationWins.map(win => `<li>${escapeHtml(win)}</li>`).join('')}
+      </ul>
     </div>`;
   }
 
+  const phrasesToReplay = Array.isArray(summary.phrases_to_replay)
+    ? summary.phrases_to_replay
+    : Array.isArray(summary.echo_highlights)
+      ? summary.echo_highlights
+      : [];
+
   // Echo highlights
-  if (summary.echo_highlights?.length) {
+  if (phrasesToReplay.length) {
     html += `<div class="summary-section">
       <h3>Phrases to echo</h3>
-      <ul>${summary.echo_highlights.map(p => `
+      <ul>${phrasesToReplay.map(p => `
         <li class="shadow-recap-item">"${escapeHtml(p)}"
           <button class="speak-btn-inline" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(p)}">
             <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
@@ -707,21 +932,42 @@ function renderSummary(summary, sessionData) {
     </div>`;
   }
 
+  const summaryVocabulary = Array.isArray(summary.vocabulary)
+    ? summary.vocabulary
+    : Array.isArray(summary.new_vocabulary)
+      ? summary.new_vocabulary
+      : [];
+
   // Vocabulary
-  if (summary.new_vocabulary?.length) {
+  if (summaryVocabulary.length) {
     html += `<div class="summary-section">
       <h3>New words</h3>
-      <ul>${summary.new_vocabulary.map(w => `
-        <li><strong>${escapeHtml(w.word)}</strong> — ${escapeHtml(w.meaning || w.definition)}</li>`).join('')}
+      <ul>${summaryVocabulary.map(w => `
+        <li><strong>${escapeHtml(w.term || w.word)}</strong> — ${escapeHtml(w.meaning_es || w.meaning || w.definition || '')}</li>`).join('')}
       </ul>
     </div>`;
   }
 
+  const nextSteps = Array.isArray(summary.next_session_plan)
+    ? summary.next_session_plan
+    : summary.next_session
+      ? [summary.next_session]
+      : [];
+
   // Next session
-  if (summary.next_session) {
+  if (nextSteps.length) {
     html += `<div class="summary-section">
       <h3>Next time</h3>
-      <div class="next-step">${escapeHtml(summary.next_session)}</div>
+      <ul>${nextSteps.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ul>
+    </div>`;
+  }
+
+  if (Array.isArray(summary.micro_goal_review) && summary.micro_goal_review.length) {
+    html += `<div class="summary-section">
+      <h3>Micro-goals</h3>
+      <ul>${summary.micro_goal_review.map(g => `
+        <li><strong>${escapeHtml(g.goalId)}</strong> — ${Math.round((Number(g.completion) || 0) * 100)}% ${g.feedback ? `• ${escapeHtml(g.feedback)}` : ''}</li>`).join('')}
+      </ul>
     </div>`;
   }
 

@@ -1,6 +1,6 @@
 // ── IndexedDB persistence layer ──────────────────────
 const DB_NAME = 'eterIng';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbInstance = null;
 
@@ -36,6 +36,22 @@ function open() {
       // User settings store
       if (!db.objectStoreNames.contains('settings')) {
         db.createObjectStore('settings', { keyPath: 'key' });
+      }
+
+      // Exercises store
+      if (!db.objectStoreNames.contains('exercises')) {
+        const exercises = db.createObjectStore('exercises', { keyPath: 'id' });
+        exercises.createIndex('sessionId', 'sessionId');
+        exercises.createIndex('type', 'type');
+        exercises.createIndex('date', 'date');
+      }
+
+      // 21-day challenge day tracking
+      if (!db.objectStoreNames.contains('challenge_days')) {
+        const days = db.createObjectStore('challenge_days', { keyPath: 'id' });
+        days.createIndex('challengeId', 'challengeId');
+        days.createIndex('dayNumber', 'dayNumber');
+        days.createIndex('date', 'date');
       }
     };
 
@@ -94,6 +110,36 @@ async function get(storeName, key) {
   });
 }
 
+async function getByIndex(storeName, indexName, key) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const store = tx.objectStore(storeName);
+    const index = store.index(indexName);
+    const req = index.getAll(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function putMany(storeName, list) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    const results = [];
+
+    for (const item of list) {
+      const req = store.put(item);
+      req.onsuccess = () => results.push(req.result);
+      req.onerror = () => reject(req.error);
+    }
+
+    tx.oncomplete = () => resolve(results);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 // ── Specific DB operations ───────────────────────────
 
 /** Save a completed session */
@@ -107,6 +153,25 @@ export async function saveSession(session) {
 /** Get all past sessions (for history) */
 export async function getSessions() {
   return getAll('sessions');
+}
+
+/** Save derived turn exercises */
+export async function saveExercises(exercises = []) {
+  if (!Array.isArray(exercises) || !exercises.length) return [];
+
+  const now = new Date().toISOString();
+  const payload = exercises.map(ex => ({
+    ...ex,
+    date: ex.date || now,
+  }));
+
+  return putMany('exercises', payload);
+}
+
+/** Get exercises by session */
+export async function getExercisesBySession(sessionId) {
+  if (!sessionId) return [];
+  return getByIndex('exercises', 'sessionId', sessionId);
 }
 
 /** Add or update vocabulary word */
@@ -146,6 +211,30 @@ export async function saveErrors(errors) {
 /** Get all errors */
 export async function getErrors() {
   return getAll('errors');
+}
+
+/** Save or update a challenge day */
+export async function upsertChallengeDay(day) {
+  if (!day || typeof day !== 'object') return null;
+
+  const challengeId = day.challengeId || 'default_challenge';
+  const dayNumber = day.dayNumber || 1;
+  const id = day.id || `${challengeId}_${dayNumber}`;
+
+  return put('challenge_days', {
+    ...day,
+    id,
+    challengeId,
+    dayNumber,
+    date: day.date || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+/** Get all challenge days or by challengeId */
+export async function getChallengeDays(challengeId) {
+  if (!challengeId) return getAll('challenge_days');
+  return getByIndex('challenge_days', 'challengeId', challengeId);
 }
 
 /** Save/retrieve user settings */
