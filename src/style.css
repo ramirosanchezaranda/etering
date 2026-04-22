@@ -970,6 +970,67 @@ body {
   .input-area { padding: 12px 14px; margin: 0 8px 8px; }
 }
 
+/* ── Pronunciation help block ───────────────────────── */
+.pronunciation-block {
+  background: var(--accent-soft);
+  border: 1px solid rgba(244, 117, 32, 0.22);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pronunciation-block .pron-word {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--text);
+}
+.pronunciation-block code {
+  background: var(--surface-2);
+  color: var(--text-2);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.pronunciation-block .pron-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 14px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.pronunciation-block .pron-mistake { color: var(--text); }
+.pronunciation-block .pron-drill {
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-xs);
+  padding: 6px 8px;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pron-tag {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+  letter-spacing: 0.3px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 /* ── Streaming preview inside loading bubble ───────── */
 .message.loading .stream-preview {
   margin-top: 6px;

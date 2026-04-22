@@ -82,6 +82,33 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
       </div>`;
   }
 
+  if (parsed.pronunciation_help) {
+    const p = parsed.pronunciation_help;
+    const word = p.word_or_phrase || '';
+    if (word) {
+      html += `
+        <div class="pronunciation-block">
+          <span class="section-label" style="color:var(--accent)">Pronunciation</span>
+          <div class="pron-word">
+            <strong>"${escapeHtml(word)}"</strong>
+            ${p.ipa ? ` <code>${escapeHtml(p.ipa)}</code>` : ''}
+            <button class="speak-btn-inline" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(word)}">
+              <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
+            </button>
+          </div>
+          ${p.spanish_approximation ? `<div class="pron-row"><span class="pron-tag">ES</span> ${escapeHtml(p.spanish_approximation)}</div>` : ''}
+          ${p.common_mistake ? `<div class="pron-row pron-mistake"><span class="pron-tag">⚠</span> ${escapeHtml(p.common_mistake)}</div>` : ''}
+          ${p.practice_drill ? `
+            <div class="pron-drill">
+              <span class="pron-tag">Drill</span> ${escapeHtml(p.practice_drill)}
+              <button class="speak-btn-inline" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(p.practice_drill)}">
+                <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
+              </button>
+            </div>` : ''}
+        </div>`;
+    }
+  }
+
   html += `
     <button class="speak-btn" onclick="window.__speakReply(this)" data-text="${escapeAttr(parsed.reply)}">
       <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 5h2.5L8 2v12L4.5 11H2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M11 5a4 4 0 0 1 0 6"/></svg>

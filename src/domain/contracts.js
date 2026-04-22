@@ -142,6 +142,20 @@ function normalizeMicroGoal(value) {
   };
 }
 
+function normalizePronunciationHelp(value) {
+  if (!isObject(value)) return null;
+  const wordOrPhrase = asText(value.word_or_phrase || value.word || value.phrase);
+  if (!wordOrPhrase) return null;
+
+  return {
+    word_or_phrase: wordOrPhrase,
+    ipa: asText(value.ipa),
+    spanish_approximation: asText(value.spanish_approximation || value.es_approx),
+    common_mistake: asText(value.common_mistake),
+    practice_drill: asText(value.practice_drill || value.drill),
+  };
+}
+
 function normalizeWords(words) {
   if (!Array.isArray(words)) return [];
 
@@ -187,6 +201,7 @@ export function normalizeTurnOutput(raw) {
     mini_challenge: challenge,
     soft_correction: normalizeSoftCorrection(source.soft_correction, source.nudge),
     micro_goal: normalizeMicroGoal(source.micro_goal),
+    pronunciation_help: normalizePronunciationHelp(source.pronunciation_help),
     new_words: normalizeWords(source.new_words),
   };
 }

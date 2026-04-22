@@ -4,6 +4,30 @@ let synth = null;
 let currentUtterance = null;
 let preferredVoice = null;
 
+/**
+ * Clean text before feeding it to the SpeechSynthesis engine.
+ * Browser TTS verbalizes emojis as their Unicode names ("smiling face",
+ * "headphones") which is terrible in a language-learning app. We strip
+ * pictographs, variation selectors and zero-width joiners, then collapse
+ * the whitespace left behind. Regular punctuation is preserved.
+ */
+export function stripForTts(text) {
+  if (!text) return '';
+  const s = String(text);
+
+  // Use Unicode property escapes — Extended_Pictographic covers every
+  // pictographic emoji across all blocks, including supplementals and
+  // later additions. Regional indicators (flags) are handled by
+  // \p{Regional_Indicator}. Variation selectors (FE00-FE0F) and ZWJ
+  // (200D) glue multi-codepoint emojis together, so we drop them too.
+  return s
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/\p{Regional_Indicator}/gu, '')
+    .replace(/[\uFE00-\uFE0F\u200D]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** Initialize TTS and pick the best English voice */
 export function initTTS() {
   synth = window.speechSynthesis;
@@ -33,8 +57,11 @@ export function speak(text, rate = 0.9) {
   // Cancel any ongoing speech
   stop();
 
+  const clean = stripForTts(text);
+  if (!clean) return Promise.resolve();
+
   return new Promise((resolve) => {
-    currentUtterance = new SpeechSynthesisUtterance(text);
+    currentUtterance = new SpeechSynthesisUtterance(clean);
     currentUtterance.voice = preferredVoice;
     currentUtterance.lang = 'en-US';
     currentUtterance.rate = rate;

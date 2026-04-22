@@ -125,6 +125,7 @@ function toLegacyAssistantShape(output) {
     pause_repeat: pauseText,
     challenge: output?.mini_challenge?.prompt || output?.challenge || '',
     nudge: output?.soft_correction?.recast || output?.nudge || '',
+    pronunciation_help: output?.pronunciation_help || null,
   };
 }
 

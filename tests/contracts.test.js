@@ -83,6 +83,36 @@ test('normalizeTurnOutput caps new_words at 6 items', () => {
   assert.equal(out.new_words.length, 6);
 });
 
+test('normalizeTurnOutput defaults pronunciation_help to null', () => {
+  const out = normalizeTurnOutput({ reply: 'x' });
+  assert.equal(out.pronunciation_help, null);
+});
+
+test('normalizeTurnOutput preserves a fully populated pronunciation_help', () => {
+  const out = normalizeTurnOutput({
+    reply: 'Let me help you.',
+    pronunciation_help: {
+      word_or_phrase: 'through',
+      ipa: '/θruː/',
+      spanish_approximation: 'zrú, aire entre los dientes',
+      common_mistake: 'muchos dicen "trú" — la TH no es T',
+      practice_drill: 'thin thread, through the tree',
+    },
+  });
+  assert.equal(out.pronunciation_help.word_or_phrase, 'through');
+  assert.equal(out.pronunciation_help.ipa, '/θruː/');
+  assert.ok(out.pronunciation_help.spanish_approximation.length > 0);
+  assert.ok(out.pronunciation_help.practice_drill.length > 0);
+});
+
+test('normalizeTurnOutput drops pronunciation_help when the target word is missing', () => {
+  const out = normalizeTurnOutput({
+    reply: 'x',
+    pronunciation_help: { ipa: '/xx/', spanish_approximation: 'foo' },
+  });
+  assert.equal(out.pronunciation_help, null);
+});
+
 // ── validateTurnOutput ────────────────────────────────────────────────────
 test('validateTurnOutput accepts a normalized turn', () => {
   const normalized = normalizeTurnOutput({ reply: 'Hello.' });
