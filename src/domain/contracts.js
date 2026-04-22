@@ -49,6 +49,7 @@ function normalizePracticePhrase(value, fallbackText = '') {
     const text = asText(value, fallbackText);
     return {
       text,
+      translation_es: '',
       chunks: normalizeChunks([], text),
       deliveryTip: 'Match rhythm and intonation naturally.',
     };
@@ -58,6 +59,7 @@ function normalizePracticePhrase(value, fallbackText = '') {
     const text = asText(fallbackText);
     return {
       text,
+      translation_es: '',
       chunks: normalizeChunks([], text),
       deliveryTip: 'Match rhythm and intonation naturally.',
     };
@@ -66,6 +68,7 @@ function normalizePracticePhrase(value, fallbackText = '') {
   const text = asText(value.text || value.phrase, fallbackText);
   return {
     text,
+    translation_es: asText(value.translation_es || value.translation || value.meaning_es),
     chunks: normalizeChunks(value.chunks, text),
     deliveryTip: asText(value.deliveryTip || value.tip, 'Match rhythm and intonation naturally.'),
   };
@@ -77,6 +80,7 @@ function normalizeMiniChallenge(value, fallback = '') {
   if (typeof value === 'string') {
     return {
       prompt: asText(value, fallback),
+      translation_es: '',
       expectedFormat: 'free',
       successCriteria: ['clarity', 'topic relevance'],
     };
@@ -85,6 +89,7 @@ function normalizeMiniChallenge(value, fallback = '') {
   if (!isObject(value)) {
     return {
       prompt: asText(fallback, 'Answer in your own words.'),
+      translation_es: '',
       expectedFormat: 'free',
       successCriteria: ['clarity', 'topic relevance'],
     };
@@ -93,6 +98,7 @@ function normalizeMiniChallenge(value, fallback = '') {
   const expectedFormat = asText(value.expectedFormat, 'free');
   return {
     prompt: asText(value.prompt, fallback || 'Answer in your own words.'),
+    translation_es: asText(value.translation_es || value.translation || value.meaning_es),
     expectedFormat: allowed.includes(expectedFormat) ? expectedFormat : 'free',
     successCriteria: Array.isArray(value.successCriteria)
       ? value.successCriteria.map(v => asText(v)).filter(Boolean).slice(0, 5)
@@ -103,14 +109,16 @@ function normalizeMiniChallenge(value, fallback = '') {
 function normalizeSoftCorrection(value, fallbackNudge = '') {
   if (isObject(value)) {
     const reason = asText(value.reason, 'clarity');
-    const allowedReason = ['clarity', 'meaning_ambiguity', 'high_friction'];
+    const allowedReason = ['clarity', 'meaning_ambiguity', 'high_friction', 'bilingual_bridge'];
     const original = asText(value.original);
     const recast = asText(value.recast);
+    const recastPhonetic = asText(value.recast_phonetic || value.phonetic);
 
     if (!original && !recast) return null;
     return {
       original,
       recast: recast || original,
+      recast_phonetic: recastPhonetic,
       reason: allowedReason.includes(reason) ? reason : 'clarity',
     };
   }
@@ -120,6 +128,7 @@ function normalizeSoftCorrection(value, fallbackNudge = '') {
   return {
     original: '',
     recast: nudge,
+    recast_phonetic: '',
     reason: 'clarity',
   };
 }
@@ -142,7 +151,7 @@ function normalizeMicroGoal(value) {
   };
 }
 
-function normalizePronunciationHelp(value) {
+function normalizePronunciationItem(value) {
   if (!isObject(value)) return null;
   const wordOrPhrase = asText(value.word_or_phrase || value.word || value.phrase);
   if (!wordOrPhrase) return null;
@@ -154,6 +163,23 @@ function normalizePronunciationHelp(value) {
     common_mistake: asText(value.common_mistake),
     practice_drill: asText(value.practice_drill || value.drill),
   };
+}
+
+/**
+ * pronunciation_help is always an array in the v1.0 contract. We accept the
+ * older single-object shape for backwards compatibility and coerce it.
+ * Empty or invalid items are dropped; we cap at 3 items to keep the UI calm.
+ */
+function normalizePronunciationHelp(value) {
+  if (value == null) return [];
+  if (Array.isArray(value)) {
+    return value.map(normalizePronunciationItem).filter(Boolean).slice(0, 3);
+  }
+  if (isObject(value)) {
+    const single = normalizePronunciationItem(value);
+    return single ? [single] : [];
+  }
+  return [];
 }
 
 function normalizeWords(words) {
@@ -187,6 +213,7 @@ function bestEffortPhrase(reply = '') {
 export function normalizeTurnOutput(raw) {
   const source = isObject(raw) ? raw : { reply: asText(raw) };
   const reply = asText(source.reply, "Let's keep practicing with one phrase.");
+  const replyEs = asText(source.reply_es || source.reply_translation || source.translation_es);
 
   const echo = normalizePracticePhrase(source.echo_phrase, bestEffortPhrase(reply));
   const pause = normalizePracticePhrase(source.pause_repeat, echo.text);
@@ -196,6 +223,7 @@ export function normalizeTurnOutput(raw) {
     version: '1.0',
     type: 'turn_output',
     reply,
+    reply_es: replyEs,
     echo_phrase: echo,
     pause_repeat: pause,
     mini_challenge: challenge,

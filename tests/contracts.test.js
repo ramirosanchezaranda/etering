@@ -83,34 +83,134 @@ test('normalizeTurnOutput caps new_words at 6 items', () => {
   assert.equal(out.new_words.length, 6);
 });
 
-test('normalizeTurnOutput defaults pronunciation_help to null', () => {
+test('normalizeTurnOutput defaults pronunciation_help to []', () => {
   const out = normalizeTurnOutput({ reply: 'x' });
-  assert.equal(out.pronunciation_help, null);
+  assert.deepEqual(out.pronunciation_help, []);
 });
 
-test('normalizeTurnOutput preserves a fully populated pronunciation_help', () => {
+test('normalizeTurnOutput accepts pronunciation_help as an array and preserves items', () => {
   const out = normalizeTurnOutput({
     reply: 'Let me help you.',
-    pronunciation_help: {
-      word_or_phrase: 'through',
-      ipa: '/θruː/',
-      spanish_approximation: 'zrú, aire entre los dientes',
-      common_mistake: 'muchos dicen "trú" — la TH no es T',
-      practice_drill: 'thin thread, through the tree',
-    },
+    pronunciation_help: [
+      {
+        word_or_phrase: 'through',
+        ipa: '/θruː/',
+        spanish_approximation: 'zrú, aire entre los dientes',
+        common_mistake: 'muchos dicen "trú" — la TH no es T',
+        practice_drill: 'thin thread, through the tree',
+      },
+      {
+        word_or_phrase: 'ship',
+        ipa: '/ʃɪp/',
+        spanish_approximation: 'shíp (i corta y tensa)',
+        common_mistake: 'no lo conviertas en "sheep"',
+        practice_drill: 'a ship, a sheep, this ship is sleeping',
+      },
+    ],
   });
-  assert.equal(out.pronunciation_help.word_or_phrase, 'through');
-  assert.equal(out.pronunciation_help.ipa, '/θruː/');
-  assert.ok(out.pronunciation_help.spanish_approximation.length > 0);
-  assert.ok(out.pronunciation_help.practice_drill.length > 0);
+  assert.equal(out.pronunciation_help.length, 2);
+  assert.equal(out.pronunciation_help[0].word_or_phrase, 'through');
+  assert.equal(out.pronunciation_help[1].word_or_phrase, 'ship');
 });
 
-test('normalizeTurnOutput drops pronunciation_help when the target word is missing', () => {
+test('normalizeTurnOutput upgrades legacy single-object pronunciation_help to array', () => {
   const out = normalizeTurnOutput({
     reply: 'x',
-    pronunciation_help: { ipa: '/xx/', spanish_approximation: 'foo' },
+    pronunciation_help: {
+      word_or_phrase: 'think',
+      ipa: '/θɪŋk/',
+      spanish_approximation: 'zínk',
+      common_mistake: 'no es "tink"',
+      practice_drill: 'I think, I thank, I thought',
+    },
   });
-  assert.equal(out.pronunciation_help, null);
+  assert.ok(Array.isArray(out.pronunciation_help));
+  assert.equal(out.pronunciation_help.length, 1);
+  assert.equal(out.pronunciation_help[0].word_or_phrase, 'think');
+});
+
+test('normalizeTurnOutput caps pronunciation_help at 3 items', () => {
+  const raw = Array.from({ length: 8 }, (_, i) => ({ word_or_phrase: `w${i}` }));
+  const out = normalizeTurnOutput({ reply: 'x', pronunciation_help: raw });
+  assert.equal(out.pronunciation_help.length, 3);
+});
+
+test('normalizeTurnOutput drops pronunciation_help items missing word_or_phrase', () => {
+  const out = normalizeTurnOutput({
+    reply: 'x',
+    pronunciation_help: [
+      { ipa: '/xx/', spanish_approximation: 'foo' },
+      { word_or_phrase: 'real', ipa: '/rɪəl/' },
+    ],
+  });
+  assert.equal(out.pronunciation_help.length, 1);
+  assert.equal(out.pronunciation_help[0].word_or_phrase, 'real');
+});
+
+test('normalizeTurnOutput keeps soft_correction.recast_phonetic and bilingual_bridge reason', () => {
+  const out = normalizeTurnOutput({
+    reply: 'Say it like this.',
+    soft_correction: {
+      original: 'Quiero aprender inglés rápido',
+      recast: 'I want to learn English quickly',
+      recast_phonetic: 'ái uánt tu lérn ínglish cuíkli',
+      reason: 'bilingual_bridge',
+    },
+  });
+  assert.equal(out.soft_correction.reason, 'bilingual_bridge');
+  assert.equal(out.soft_correction.recast_phonetic, 'ái uánt tu lérn ínglish cuíkli');
+  assert.equal(out.soft_correction.recast, 'I want to learn English quickly');
+});
+
+test('normalizeTurnOutput defaults recast_phonetic to empty string when omitted', () => {
+  const out = normalizeTurnOutput({
+    reply: 'x',
+    soft_correction: { original: 'Wanna', recast: 'I want to', reason: 'clarity' },
+  });
+  assert.equal(out.soft_correction.recast_phonetic, '');
+});
+
+test('normalizeTurnOutput preserves Spanish translation fields when provided', () => {
+  const out = normalizeTurnOutput({
+    reply: 'How was your weekend?',
+    reply_es: '¿Cómo estuvo tu fin de semana?',
+    echo_phrase: {
+      text: 'It was pretty chill, honestly.',
+      translation_es: 'Estuvo tranquilo, la verdad.',
+    },
+    pause_repeat: {
+      text: 'I mostly stayed home.',
+      translation_es: 'Casi todo el tiempo estuve en casa.',
+    },
+    mini_challenge: {
+      prompt: 'Tell me one highlight of your weekend.',
+      translation_es: 'Contame un momento destacado de tu fin de semana.',
+    },
+  });
+  assert.equal(out.reply_es, '¿Cómo estuvo tu fin de semana?');
+  assert.equal(out.echo_phrase.translation_es, 'Estuvo tranquilo, la verdad.');
+  assert.equal(out.pause_repeat.translation_es, 'Casi todo el tiempo estuve en casa.');
+  assert.equal(out.mini_challenge.translation_es, 'Contame un momento destacado de tu fin de semana.');
+});
+
+test('normalizeTurnOutput defaults translation fields to empty strings when omitted', () => {
+  const out = normalizeTurnOutput({ reply: 'Hi.' });
+  assert.equal(out.reply_es, '');
+  assert.equal(out.echo_phrase.translation_es, '');
+  assert.equal(out.pause_repeat.translation_es, '');
+  assert.equal(out.mini_challenge.translation_es, '');
+});
+
+test('normalizeTurnOutput accepts legacy translation keys (translation, meaning_es)', () => {
+  const out = normalizeTurnOutput({
+    reply: 'x',
+    reply_translation: 'hola',
+    echo_phrase: { text: 'go for it', translation: 'dale' },
+    pause_repeat: { text: 'you got this', meaning_es: 'lo tienes' },
+  });
+  assert.equal(out.reply_es, 'hola');
+  assert.equal(out.echo_phrase.translation_es, 'dale');
+  assert.equal(out.pause_repeat.translation_es, 'lo tienes');
 });
 
 // ── validateTurnOutput ────────────────────────────────────────────────────

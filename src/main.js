@@ -115,15 +115,19 @@ function toLegacyAssistantShape(output) {
 
   return {
     ...output,
+    reply_es: output?.reply_es || '',
     echo_phrase: output.echo_phrase
       ? {
           ...output.echo_phrase,
           phrase: echoText,
           tip: output.echo_phrase?.deliveryTip || output.echo_phrase?.tip || '',
+          translation_es: output.echo_phrase?.translation_es || '',
         }
       : null,
     pause_repeat: pauseText,
+    pause_repeat_translation_es: output?.pause_repeat?.translation_es || '',
     challenge: output?.mini_challenge?.prompt || output?.challenge || '',
+    challenge_translation_es: output?.mini_challenge?.translation_es || '',
     nudge: output?.soft_correction?.recast || output?.nudge || '',
     pronunciation_help: output?.pronunciation_help || null,
   };
@@ -744,6 +748,20 @@ async function processUserInput(text, meta = {}) {
       setSpeakingUI(true);
       try {
         await speak(uiData.reply, ttsSpeed);
+
+        // Bilingual bridge: the student wrote in Spanish — play the English
+        // recast twice (natural + slower) so they can physically shadow it.
+        // This is the core coaching moment; spoken output is where learning
+        // actually happens.
+        const isBilingualBridge = parsed?.soft_correction?.reason === 'bilingual_bridge';
+        const recastText = isBilingualBridge ? (parsed.soft_correction.recast || '') : '';
+        if (recastText) {
+          await new Promise(r => setTimeout(r, 450));
+          await speak(recastText, ttsSpeed);
+          await new Promise(r => setTimeout(r, 600));
+          await speak(recastText, Math.max(0.55, ttsSpeed - 0.2));
+        }
+
         // In shadowing mode, play the echo phrase twice: once as reference,
         // then at slightly slower pace so the student can shadow along.
         if (currentMode === 'shadowing') {
