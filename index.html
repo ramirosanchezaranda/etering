@@ -75,16 +75,19 @@
               <label for="settings-model">Model</label>
               <select id="settings-model">
                 <optgroup label="Groq (cloud)">
-                  <option value="llama-3.3-70b-versatile">Llama 3.3 70B</option>
+                  <option value="llama-3.3-70b-versatile">Llama 3.3 70B (recommended)</option>
                   <option value="llama-3.1-8b-instant">Llama 3.1 8B (fast)</option>
-                  <option value="mixtral-8x7b-32768">Mixtral 8x7B</option>
                   <option value="gemma2-9b-it">Gemma 2 9B</option>
                 </optgroup>
-                <optgroup label="Local (LM Studio)">
-                  <option value="qwen2.5-coder-7b-instruct">Qwen 2.5 Coder 7B</option>
-                  <option value="local-auto">Auto (loaded model)</option>
+                <optgroup label="Local (LM Studio / Ollama)">
+                  <option value="qwen2.5-7b-instruct">Qwen 2.5 7B Instruct</option>
+                  <option value="llama-3.1-8b-instruct">Llama 3.1 8B Instruct</option>
+                  <option value="local-auto">Auto (first loaded model)</option>
                 </optgroup>
               </select>
+              <small class="settings-hint" id="local-prod-warning" style="display:none;color:var(--error)">
+                Local provider only works when the app runs on your own machine.
+              </small>
             </div>
             <div class="settings-group">
               <label for="settings-tts-speed">TTS Speed</label>
@@ -112,6 +115,22 @@
           <h2>Welcome to eterIng</h2>
           <p class="subtitle">Practice English by listening, repeating, and absorbing — not studying grammar.</p>
 
+          <div class="setup-nav" id="setup-nav">
+            <button type="button" data-tab="practice" class="active">Practice</button>
+            <button type="button" data-tab="history">History</button>
+            <button type="button" data-tab="challenge">21-Day</button>
+          </div>
+
+          <div id="setup-tab-history" class="setup-tab hidden">
+            <div id="history-list" class="history-list"></div>
+          </div>
+
+          <div id="setup-tab-challenge" class="setup-tab hidden">
+            <div id="challenge-grid" class="challenge-grid"></div>
+            <div id="challenge-summary" class="challenge-summary"></div>
+          </div>
+
+          <div id="setup-tab-practice" class="setup-tab">
           <div class="setup-field">
             <label>Practice mode</label>
             <div class="mode-selector" id="mode-selector">
@@ -136,6 +155,13 @@
                 <span class="mode-name">Echo Drills</span>
                 <span class="mode-desc">Focused listening & repeating</span>
               </button>
+              <button class="mode-card" data-mode="shadowing">
+                <span class="mode-icon">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 1 0 0 8a4 4 0 0 0 0-8z"/><path d="M5 21a7 7 0 0 1 14 0"/></svg>
+                </span>
+                <span class="mode-name">Shadowing</span>
+                <span class="mode-desc">Speak along, copy the native</span>
+              </button>
             </div>
           </div>
 
@@ -152,6 +178,7 @@
             <input id="session-topic" type="text" placeholder="e.g. job interview, travel, daily routine..." />
           </div>
           <button id="btn-start" class="btn-primary">Start Session</button>
+          </div>
         </div>
       </div>
 

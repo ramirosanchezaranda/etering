@@ -1,26 +1,35 @@
 {
   "name": "etering",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
+  "description": "Practice English by listening, repeating and absorbing — powered by Groq or a local LLM.",
+  "main": "server.js",
   "scripts": {
-    "dev": "node server.js & npx vite",
-    "dev:client": "npx vite",
+    "dev": "concurrently -n server,client -c cyan,green \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:client": "vite",
     "dev:server": "node server.js",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "start": "node server.js",
+    "test": "node --test \"tests/**/*.test.js\""
   },
   "devDependencies": {
+    "concurrently": "^9.2.1",
     "vite": "^7.3.1"
   },
-  "description": "",
-  "main": "index.js",
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
     "cors": "^2.8.6",
     "dotenv": "^17.3.1",
     "express": "^5.2.1"
-  }
+  },
+  "keywords": [
+    "english",
+    "language-learning",
+    "voice",
+    "groq",
+    "llm"
+  ],
+  "author": "",
+  "license": "ISC"
 }
