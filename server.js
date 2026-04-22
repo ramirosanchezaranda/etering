@@ -4,11 +4,66 @@ import express from 'express';
 import cors from 'cors';
 
 const app = express();
-const PORT = 3001;
+const PORT = process.env.PORT || 3001;
 const GROQ_KEY_DEFAULT = process.env.GROQ_API_KEY || '';
 
-app.use(cors());
+// CORS allow-list: in dev, we accept the Vite origin by default.
+// In production, set ALLOWED_ORIGINS="https://app.example.com,https://beta.example.com"
+const ALLOWED = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:3001')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin(origin, cb) {
+    // same-origin requests from the server itself come without Origin
+    if (!origin) return cb(null, true);
+    if (ALLOWED.includes(origin)) return cb(null, true);
+    return cb(new Error(`Origin ${origin} not allowed`));
+  },
+}));
 app.use(express.json({ limit: '25mb' }));
+
+// ── Simple in-memory rate limit ─────────────────────
+// Protects the shared server-side key from runaway consumption.
+// Configure via env: RATE_WINDOW_MS (default 60000), RATE_MAX (default 30 req/window).
+const RATE_WINDOW_MS = Number(process.env.RATE_WINDOW_MS) || 60_000;
+const RATE_MAX = Number(process.env.RATE_MAX) || 30;
+const rateBuckets = new Map(); // ip -> [{ts}]
+
+function rateLimit(req, res, next) {
+  // Requests that carry their own API key bypass the shared-key limit.
+  if (req.headers['x-api-key']) return next();
+
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const bucket = (rateBuckets.get(ip) || []).filter(t => now - t < RATE_WINDOW_MS);
+  if (bucket.length >= RATE_MAX) {
+    const retry = Math.ceil((RATE_WINDOW_MS - (now - bucket[0])) / 1000);
+    res.setHeader('Retry-After', String(retry));
+    return res.status(429).json({
+      error: `Shared key rate limit exceeded. Try again in ${retry}s, or add your own Groq key in Settings.`,
+    });
+  }
+  bucket.push(now);
+  rateBuckets.set(ip, bucket);
+
+  // Opportunistic cleanup so the Map doesn't grow forever
+  if (rateBuckets.size > 10_000) {
+    for (const [k, v] of rateBuckets) {
+      if (!v.length || now - v[v.length - 1] > RATE_WINDOW_MS) rateBuckets.delete(k);
+    }
+  }
+  next();
+}
+
+// ── Config endpoint (no secrets, just capability flags) ──
+app.get('/api/config', (_req, res) => {
+  res.json({
+    hasServerKey: !!GROQ_KEY_DEFAULT,
+    rateLimit: { windowMs: RATE_WINDOW_MS, max: RATE_MAX },
+  });
+});
 
 // Helper: get API key from header or fallback to .env
 function getKey(req) {
@@ -16,7 +71,7 @@ function getKey(req) {
 }
 
 // ── Chat completions proxy ──────────────────────────
-app.post('/api/chat', async (req, res) => {
+app.post('/api/chat', rateLimit, async (req, res) => {
   const provider = req.headers['x-provider'] || 'groq';
   const localUrl = req.headers['x-local-url'] || 'http://localhost:1234';
 
@@ -71,7 +126,7 @@ app.post('/api/chat', async (req, res) => {
 });
 
 // ── STT proxy (Whisper) ─────────────────────────────
-app.post('/api/stt', async (req, res) => {
+app.post('/api/stt', rateLimit, async (req, res) => {
   const key = getKey(req);
   if (!key) return res.status(401).json({ error: 'No API key configured. Add it in Settings.' });
   try {

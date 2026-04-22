@@ -7,6 +7,11 @@ import { startSession, addExchange, endSession, addSessionTransition } from './s
 import { saveSession, saveExercises, saveErrors, upsertWord, setSetting, getSetting, upsertChallengeDay } from './db.js';
 import { createSessionMachine } from './core/session-machine.js';
 import { createTurnOrchestrator } from './core/turn-orchestrator.js';
+import { encryptSecret, decryptSecret } from './core/secret-store.js';
+import { renderHistory } from './ui/history.js';
+import { renderChallenge } from './ui/challenge.js';
+import { renderAssistantMessage } from './ui/messages.js';
+import { renderSummary as renderSummaryView } from './ui/summary.js';
 
 // ── DOM Elements ─────────────────────────────────────
 const setupScreen  = document.getElementById('setup-screen');
@@ -50,6 +55,15 @@ let ttsSpeed = 0.9;
 let currentMode = 'conversation';
 let useWebSpeech = false;   // true = browser STT, false = Groq Whisper
 let webSpeechPromise = null; // holds the Promise from startWebSpeech()
+let hasServerKey = false;    // true when the backend has its own Groq key configured
+
+// ── Turn metrics ─────────────────────────────────────
+// Captured between ptt_down → ptt_up and between TTS.start → TTS.end.
+// Consumed by addExchange() so each Turn persists real timings.
+let recordingStartedAt = 0;   // ms timestamp at PTT down / text submit
+let userSpeakingMs = 0;       // ms spent recording the last user turn
+let ttsStartedAt = 0;         // ms timestamp when TTS began speaking
+let aiSpeakingMs = 0;         // ms the assistant TTS spoke in last turn
 
 const sessionMachine = createSessionMachine();
 const turnOrchestrator = createTurnOrchestrator({ machine: sessionMachine, sendMessage, parseResponse });
@@ -71,6 +85,11 @@ const MODE_LABELS = {
     echo: 'Echo this',
     pause: 'Now from memory',
     challenge: 'One more',
+  },
+  shadowing: {
+    echo: 'Shadow this (speak along)',
+    pause: 'Now on your own',
+    challenge: 'Push the pace',
   },
 };
 
@@ -146,7 +165,8 @@ function closeSettings() {
 }
 
 async function loadSettings() {
-  const key      = await getSetting('groq_api_key');
+  const storedKey = await getSetting('groq_api_key');
+  const key      = storedKey ? await decryptSecret(storedKey) : '';
   const model    = await getSetting('model');
   const speed    = await getSetting('tts_speed');
   const auto     = await getSetting('auto_tts');
@@ -182,7 +202,8 @@ async function saveSettingsToDb() {
   ttsSpeed    = parseFloat(settingsTtsSpeed.value);
   autoTTS     = settingsAutoTts.checked;
 
-  await setSetting('groq_api_key', key);
+  const encrypted = key ? await encryptSecret(key) : '';
+  await setSetting('groq_api_key', encrypted);
   await setSetting('model', model);
   await setSetting('provider', prov);
   await setSetting('local_url', lUrl);
@@ -206,6 +227,13 @@ function toggleProviderUI(prov) {
     groupApiKey.classList.remove('hidden');
     groupLocalUrl.classList.add('hidden');
   }
+
+  // Warn if the user picks "local" on a deployed site — it will fail.
+  const warning = document.getElementById('local-prod-warning');
+  if (warning) {
+    const isLocalhost = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname);
+    warning.style.display = (prov === 'local' && !isLocalhost) ? 'block' : 'none';
+  }
 }
 
 // ── Screen management ────────────────────────────────
@@ -215,10 +243,30 @@ function showScreen(screen) {
 }
 
 // ── Initialize ───────────────────────────────────────
+async function fetchServerConfig() {
+  try {
+    const res = await fetch('/api/config', { method: 'GET' });
+    if (!res.ok) return;
+    const data = await res.json();
+    hasServerKey = !!data?.hasServerKey;
+  } catch {
+    // Offline or dev backend down — assume no server key.
+    hasServerKey = false;
+  }
+}
+
 async function init() {
   initTTS();
   await initTheme();
+  await fetchServerConfig();
   await loadSettings();
+
+  // Reflect server-key availability in the Settings dialog placeholder / hint.
+  const hint = settingsApiKey?.parentElement?.parentElement?.querySelector('.settings-hint');
+  if (hasServerKey && settingsApiKey && hint) {
+    settingsApiKey.placeholder = 'gsk_... (leave empty to use the shared key)';
+    hint.innerHTML = 'A shared Groq key is available on the server — you can leave this blank. Bring your own at <a href="https://console.groq.com/keys" target="_blank">console.groq.com/keys</a> for unlimited usage.';
+  }
 
   // Restore last level
   const lastLevel = await getSetting('level');
@@ -253,10 +301,44 @@ async function init() {
     currentMode = card.dataset.mode;
   });
 
+  // Setup tabs: Practice / History / Challenge
+  const setupNav = document.getElementById('setup-nav');
+  if (setupNav) {
+    setupNav.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-tab]');
+      if (!btn) return;
+      const tab = btn.dataset.tab;
+      setupNav.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+
+      document.querySelectorAll('.setup-tab').forEach(el => el.classList.add('hidden'));
+      const active = document.getElementById(`setup-tab-${tab}`);
+      if (active) active.classList.remove('hidden');
+
+      if (tab === 'history') {
+        await renderHistory(document.getElementById('history-list'));
+      } else if (tab === 'challenge') {
+        await renderChallenge(
+          document.getElementById('challenge-grid'),
+          document.getElementById('challenge-summary'),
+        );
+      }
+    });
+  }
+
   btnStart.addEventListener('click', handleStart);
   btnEndSession.addEventListener('click', handleEndSession);
   btnSend.addEventListener('click', handleSendText);
-  btnNewSession.addEventListener('click', () => showScreen(setupScreen));
+  btnNewSession.addEventListener('click', () => {
+    showScreen(setupScreen);
+    // Reset to the Practice tab after finishing a session
+    const nav = document.getElementById('setup-nav');
+    if (nav) {
+      nav.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.tab === 'practice'));
+    }
+    document.querySelectorAll('.setup-tab').forEach(el => el.classList.add('hidden'));
+    const practiceTab = document.getElementById('setup-tab-practice');
+    if (practiceTab) practiceTab.classList.remove('hidden');
+  });
 
   textInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -293,10 +375,12 @@ async function init() {
     handleRecordStop();
   });
 
-  // Check if API key is set (only for Groq), if not prompt settings
-  const hasKey = await getSetting('groq_api_key');
+  // Check if API key is set (only for Groq). If no key is set AND the server
+  // doesn't have one either, prompt the Settings dialog on first use.
+  const encKey = await getSetting('groq_api_key');
+  const hasKey = encKey ? !!(await decryptSecret(encKey)) : false;
   const savedProv = await getSetting('provider');
-  if (!hasKey && savedProv !== 'local') {
+  if (!hasKey && !hasServerKey && savedProv !== 'local') {
     openSettings();
   }
 }
@@ -305,10 +389,12 @@ async function init() {
 async function handleStart() {
   const prov = settingsProvider.value || await getSetting('provider') || 'groq';
 
-  // Check for API key (only for Groq)
+  // Check for API key (only for Groq). Accept either a user-provided key
+  // stored locally OR a server-side fallback key exposed via /api/config.
   if (prov !== 'local') {
-    const key = await getSetting('groq_api_key');
-    if (!key) {
+    const encKey = await getSetting('groq_api_key');
+    const key = encKey ? await decryptSecret(encKey) : '';
+    if (!key && !hasServerKey) {
       openSettings();
       return;
     }
@@ -410,6 +496,30 @@ async function handleStart() {
         : 'Try giving a 30-second introduction: your background, what you do, and why you\'re here.',
       new_words: [],
     },
+    shadowing: {
+      reply: topic
+        ? `Welcome to shadowing practice! 🎧 Today we're working with "${topic}". I'll say a phrase — your job is to speak along WITH me, matching rhythm and melody, not just repeating after. Ready? Listen first, then shadow on the second play.`
+        : `Welcome to shadowing practice! 🎧 I'll say a phrase — your job is to speak along WITH me, copying my rhythm and melody, not repeating after. Listen once, then shadow on the replay. Let's begin.`,
+      echo_phrase: topic
+        ? {
+            phrase: `The thing I love most about ${topic} is how much there is to explore.`,
+            tip: "Match the rising and falling — don't flatten the sentence",
+            chunks: `The thing I love most | about ${topic} | is how much | there is to explore`
+          }
+        : {
+            phrase: "The more I practice, the more natural it starts to feel.",
+            tip: "Follow the melody — stress MORE and NATURAL",
+            chunks: "The more I practice | the more natural | it starts to feel"
+          },
+      pause_repeat: topic
+        ? `Once you get into it, ${topic} kind of pulls you in.`
+        : "Once you get into it, it kind of pulls you in.",
+      nudge: '',
+      challenge: topic
+        ? `Replay and shadow the echo phrase at full speed. Try to start a beat after I begin.`
+        : `Replay and shadow the echo phrase at full speed. Start a beat after I begin.`,
+      new_words: [],
+    },
     echoing: {
       reply: topic
         ? `Hey! 😊 Welcome to your echo drill session! Today's theme is "${topic}" — I'll give you real phrases people use when talking about ${topic}. Just listen, repeat, and make them yours. Let's go!`
@@ -459,6 +569,8 @@ async function handleRecordStart() {
 
   stopTTS();
 
+  recordingStartedAt = Date.now();
+
   if (useWebSpeech) {
     // Web Speech API mode — starts recognition directly
     webSpeechPromise = startWebSpeech();
@@ -486,6 +598,10 @@ async function handleRecordStop() {
   btnRecord.classList.remove('recording');
   recordingIndicator.classList.add('hidden');
   textInput.classList.remove('hidden');
+
+  // Capture user speaking duration (PTT down → PTT up)
+  userSpeakingMs = recordingStartedAt ? Date.now() - recordingStartedAt : 0;
+  recordingStartedAt = 0;
 
   if (useWebSpeech) {
     // ── Web Speech API path ──
@@ -592,11 +708,23 @@ async function processUserInput(text, meta = {}) {
   const loadingEl = addLoadingMessage();
   const inputSource = meta.inputSource || 'text';
 
+  // Stream "reply" progressively so the user sees something typing.
+  // We keep the full raw buffer for JSON parsing at the end.
+  const streamEl = loadingEl.querySelector('.stream-preview');
+  let hasRenderedStream = false;
+
   try {
     const turnResult = await turnOrchestrator.runTurn(text, (chunk, accumulated) => {
-      // reserved for streaming UI if needed
       void chunk;
-      void accumulated;
+      const partial = extractPartialReply(accumulated);
+      if (partial && streamEl) {
+        streamEl.textContent = partial;
+        if (!hasRenderedStream) {
+          loadingEl.classList.add('streaming');
+          hasRenderedStream = true;
+        }
+        scrollToBottom();
+      }
     });
 
     const parsed = turnResult.output;
@@ -605,31 +733,55 @@ async function processUserInput(text, meta = {}) {
     loadingEl.remove();
     addAssistantMessage(uiData);
 
-    addExchange(text, parsed, {
-      inputSource,
-      stt: meta.stt,
-      startedAt: meta.startedAt,
-      endedAt: new Date().toISOString(),
-      turnLatencyMs: turnResult.turnLatencyMs,
-      practice: {
-        echoDone: false,
-        pauseRepeatDone: false,
-        challengeAnswered: false,
-      },
-    });
-
-    // TTS — speak the reply
+    // TTS — speak the reply (measure AI speaking time)
+    aiSpeakingMs = 0;
     if (autoTTS && uiData.reply) {
       if (sessionMachine.can('auto_tts')) {
         sessionMachine.transition('auto_tts');
       }
-      await speak(uiData.reply, ttsSpeed);
+      ttsStartedAt = Date.now();
+      setSpeakingUI(true);
+      try {
+        await speak(uiData.reply, ttsSpeed);
+        // In shadowing mode, play the echo phrase twice: once as reference,
+        // then at slightly slower pace so the student can shadow along.
+        if (currentMode === 'shadowing') {
+          const shadowText = uiData?.echo_phrase?.phrase || uiData?.echo_phrase?.text || '';
+          if (shadowText) {
+            await new Promise(r => setTimeout(r, 400));
+            await speak(shadowText, ttsSpeed);
+            await new Promise(r => setTimeout(r, 600));
+            await speak(shadowText, Math.max(0.55, ttsSpeed - 0.15));
+          }
+        }
+      } finally {
+        setSpeakingUI(false);
+      }
+      aiSpeakingMs = ttsStartedAt ? Date.now() - ttsStartedAt : 0;
+      ttsStartedAt = 0;
       if (sessionMachine.can('tts_done')) {
         sessionMachine.transition('tts_done');
       }
     } else if (sessionMachine.can('skip_tts')) {
       sessionMachine.transition('skip_tts');
     }
+
+    addExchange(text, parsed, {
+      inputSource,
+      stt: meta.stt,
+      startedAt: meta.startedAt,
+      endedAt: new Date().toISOString(),
+      turnLatencyMs: turnResult.turnLatencyMs,
+      userSpeakingMs: inputSource === 'voice' ? userSpeakingMs : 0,
+      aiSpeakingMs,
+      practice: {
+        echoDone: false,
+        pauseRepeatDone: false,
+        challengeAnswered: false,
+      },
+    });
+    // Reset per-turn metrics once consumed
+    userSpeakingMs = 0;
   } catch (err) {
     console.error('Chat error:', err);
     loadingEl.remove();
@@ -637,11 +789,25 @@ async function processUserInput(text, meta = {}) {
     // Show the actual error so the user knows what happened
     const errMsg = err.message || 'Unknown error';
     const isKeyError = /api.key|unauthorized|401|invalid.*key/i.test(errMsg);
+    const isTimeout = /timed out|too long/i.test(errMsg);
+    const isLocalReachError = /fetch failed|ECONNREFUSED|connect/i.test(errMsg);
+    const isRateLimited = /rate limit|429/i.test(errMsg);
+
+    let friendly;
+    if (isKeyError) {
+      friendly = `API key issue: ${errMsg}. Open Settings (gear icon) and check your Groq API key.`;
+    } else if (isRateLimited) {
+      friendly = `The shared key is busy right now. Wait a moment, or add your own Groq key in Settings for unlimited usage.`;
+    } else if (isTimeout) {
+      friendly = `The model took too long. Try again, or pick the "Llama 3.1 8B (fast)" model in Settings.`;
+    } else if (isLocalReachError) {
+      friendly = `Can't reach the local LLM server. Is LM Studio / Ollama running on the URL set in Settings?`;
+    } else {
+      friendly = `Something went wrong: ${errMsg}`;
+    }
 
     addAssistantMessage({
-      reply: isKeyError
-        ? `API key issue: ${errMsg}. Go to Settings (gear icon) and check your Groq API key.`
-        : `Error: ${errMsg}`,
+      reply: friendly,
       echo_phrase: null,
       pause_repeat: '',
       nudge: '',
@@ -655,6 +821,14 @@ async function processUserInput(text, meta = {}) {
 
 // ── End session ──────────────────────────────────────
 async function handleEndSession() {
+  // Only ask for confirmation when there's an active session with real content.
+  if (chatScreen.classList.contains('active')) {
+    const hasTurns = messagesEl.querySelectorAll('.message.user').length > 0;
+    if (hasTurns && !window.confirm('End this session and see your summary?')) {
+      return;
+    }
+  }
+
   stopTTS();
   if (sessionMachine.can('end_session')) {
     sessionMachine.transition('end_session');
@@ -664,6 +838,14 @@ async function handleEndSession() {
   if (!sessionData) {
     showScreen(setupScreen);
     return;
+  }
+
+  // Release the microphone so the browser indicator turns off between sessions.
+  try {
+    releaseAudio();
+    audioReady = false;
+  } catch {
+    // ignore
   }
 
   summaryContent.innerHTML = '<p style="text-align:center;color:var(--text-dim)">Generating summary...</p>';
@@ -764,73 +946,8 @@ function updateLastUserMessage(text) {
 }
 
 function addAssistantMessage(parsed) {
-  const el = document.createElement('div');
-  el.className = 'message assistant';
-
   const labels = MODE_LABELS[currentMode] || MODE_LABELS.conversation;
-
-  let html = `<div class="reply">${escapeHtml(parsed.reply)}</div>`;
-
-  // Echo phrase — the core
-  if (parsed.echo_phrase) {
-    const ep = parsed.echo_phrase;
-    const phraseText = ep.phrase || ep.text || '';
-    const chunksText = Array.isArray(ep.chunks) ? ep.chunks.join(' | ') : (ep.chunks || '');
-    const tipText = ep.tip || ep.deliveryTip || '';
-
-    html += `
-      <div class="echo-block">
-        <span class="section-label" style="color:var(--accent)">${escapeHtml(labels.echo)}</span>
-        <div class="echo-main">"${escapeHtml(phraseText)}"</div>
-        ${chunksText ? `<div class="echo-chunks">${escapeHtml(chunksText)}</div>` : ''}
-        ${tipText ? `<div class="echo-tip">${escapeHtml(tipText)}</div>` : ''}
-        <button class="speak-btn" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(phraseText)}">
-          <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
-          Listen & Echo
-        </button>
-      </div>`;
-  }
-
-  // Pause & Repeat phrase
-  if (parsed.pause_repeat) {
-    html += `
-      <div class="pause-block">
-        <span class="section-label" style="color:var(--challenge-color)">${escapeHtml(labels.pause)}</span>
-        <div class="pause-main">"${escapeHtml(parsed.pause_repeat)}"</div>
-        <button class="speak-btn" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(parsed.pause_repeat)}">
-          <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
-          Listen, Pause, Repeat
-        </button>
-      </div>`;
-  }
-
-  // Gentle nudge
-  if (parsed.nudge) {
-    html += `
-      <div class="nudge-block">
-        <span class="section-label" style="color:var(--text-dim)">Btw</span>
-        ${escapeHtml(parsed.nudge)}
-      </div>`;
-  }
-
-  // Challenge
-  if (parsed.challenge) {
-    html += `
-      <div class="challenge">
-        <span class="section-label" style="color:var(--success)">${escapeHtml(labels.challenge)}</span>
-        ${escapeHtml(parsed.challenge)}
-      </div>`;
-  }
-
-  // Listen to full reply
-  html += `
-    <button class="speak-btn" onclick="window.__speakReply(this)" data-text="${escapeAttr(parsed.reply)}">
-      <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 5h2.5L8 2v12L4.5 11H2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M11 5a4 4 0 0 1 0 6"/></svg>
-      Listen
-    </button>`;
-
-  el.innerHTML = html;
-  messagesEl.appendChild(el);
+  const el = renderAssistantMessage(messagesEl, parsed, labels);
   scrollToBottom();
   return el;
 }
@@ -838,10 +955,51 @@ function addAssistantMessage(parsed) {
 function addLoadingMessage() {
   const el = document.createElement('div');
   el.className = 'message loading';
-  el.innerHTML = '<div class="dots"><span></span><span></span><span></span></div>';
+  el.innerHTML = `
+    <div class="dots"><span></span><span></span><span></span></div>
+    <div class="stream-preview"></div>
+  `;
   messagesEl.appendChild(el);
   scrollToBottom();
   return el;
+}
+
+/**
+ * Try to extract the "reply" field from a partial streamed JSON buffer so we
+ * can show progressive text to the user instead of three dots forever.
+ * Returns empty string while the key hasn't appeared yet.
+ */
+function extractPartialReply(buffer) {
+  if (!buffer || typeof buffer !== 'string') return '';
+  const keyIdx = buffer.indexOf('"reply"');
+  if (keyIdx < 0) return '';
+
+  // Find the opening quote of the value
+  const afterKey = buffer.slice(keyIdx + 7);
+  const colonIdx = afterKey.indexOf(':');
+  if (colonIdx < 0) return '';
+
+  const tail = afterKey.slice(colonIdx + 1);
+  const openQuote = tail.indexOf('"');
+  if (openQuote < 0) return '';
+
+  let out = '';
+  for (let i = openQuote + 1; i < tail.length; i++) {
+    const c = tail[i];
+    if (c === '\\') {
+      const next = tail[i + 1];
+      if (next === 'n') out += '\n';
+      else if (next === 't') out += '\t';
+      else if (next === '"') out += '"';
+      else if (next === '\\') out += '\\';
+      else if (next) out += next;
+      i++;
+      continue;
+    }
+    if (c === '"') return out; // closing quote reached
+    out += c;
+  }
+  return out; // still streaming — partial string
 }
 
 function scrollToBottom() {
@@ -850,128 +1008,23 @@ function scrollToBottom() {
   });
 }
 
+/**
+ * Toggle the "AI is speaking" visual indicator. The chat area gets a subtle
+ * border pulse and the recording button is decorated with a hint that holding
+ * it interrupts the TTS (barge-in is already wired — this is just feedback).
+ */
+function setSpeakingUI(speaking) {
+  if (speaking) {
+    chatScreen.classList.add('tts-speaking');
+    btnRecord.setAttribute('title', 'Hold to interrupt and talk');
+  } else {
+    chatScreen.classList.remove('tts-speaking');
+    btnRecord.setAttribute('title', 'Hold to talk');
+  }
+}
+
 function renderSummary(summary, sessionData) {
-  if (!summary) {
-    summaryContent.innerHTML = '<p>No summary available.</p>';
-    return;
-  }
-
-  const mins = Math.floor((sessionData.durationSeconds || 0) / 60);
-  const userMsgCount = sessionData.messages.filter(m => m.role === 'user').length;
-  const microGoalScore = Array.isArray(summary.micro_goal_review) && summary.micro_goal_review.length
-    ? Math.round(
-        (summary.micro_goal_review.reduce((acc, g) => acc + (Number(g.completion) || 0), 0)
-          / summary.micro_goal_review.length)
-          * 10
-      )
-    : null;
-  const rating = summary.stats?.fluency_rating || (microGoalScore !== null ? `${microGoalScore}/10` : '—');
-
-  let html = `
-    <div class="summary-stats">
-      <div class="stat-box">
-        <div class="stat-num">${mins}</div>
-        <div class="stat-label">min</div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-num">${userMsgCount}</div>
-        <div class="stat-label">messages</div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-num">${rating}</div>
-        <div class="stat-label">fluency</div>
-        ${summary.stats?.confidence ? `<div class="stat-sub">${escapeHtml(summary.stats.confidence)}</div>` : ''}
-      </div>
-    </div>`;
-
-  const communicationWins = Array.isArray(summary.communication_wins)
-    ? summary.communication_wins
-    : summary.communication_wins
-      ? [summary.communication_wins]
-      : [];
-
-  // Communication wins
-  if (communicationWins.length) {
-    html += `<div class="summary-section">
-      <h3>What you did well</h3>
-      <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;">
-        ${communicationWins.map(win => `<li>${escapeHtml(win)}</li>`).join('')}
-      </ul>
-    </div>`;
-  }
-
-  const phrasesToReplay = Array.isArray(summary.phrases_to_replay)
-    ? summary.phrases_to_replay
-    : Array.isArray(summary.echo_highlights)
-      ? summary.echo_highlights
-      : [];
-
-  // Echo highlights
-  if (phrasesToReplay.length) {
-    html += `<div class="summary-section">
-      <h3>Phrases to echo</h3>
-      <ul>${phrasesToReplay.map(p => `
-        <li class="shadow-recap-item">"${escapeHtml(p)}"
-          <button class="speak-btn-inline" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(p)}">
-            <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
-          </button>
-        </li>`).join('')}
-      </ul>
-    </div>`;
-  }
-
-  // Patterns to absorb
-  if (summary.patterns_to_absorb?.length) {
-    html += `<div class="summary-section">
-      <h3>Patterns to absorb</h3>
-      <ul>${summary.patterns_to_absorb.map(p => `
-        <li><strong>${escapeHtml(p.pattern)}</strong><br>
-        <small>${escapeHtml(p.example)}</small>
-        ${p.tip ? `<br><small style="color:var(--text-dim)">${escapeHtml(p.tip)}</small>` : ''}</li>`).join('')}
-      </ul>
-    </div>`;
-  }
-
-  const summaryVocabulary = Array.isArray(summary.vocabulary)
-    ? summary.vocabulary
-    : Array.isArray(summary.new_vocabulary)
-      ? summary.new_vocabulary
-      : [];
-
-  // Vocabulary
-  if (summaryVocabulary.length) {
-    html += `<div class="summary-section">
-      <h3>New words</h3>
-      <ul>${summaryVocabulary.map(w => `
-        <li><strong>${escapeHtml(w.term || w.word)}</strong> — ${escapeHtml(w.meaning_es || w.meaning || w.definition || '')}</li>`).join('')}
-      </ul>
-    </div>`;
-  }
-
-  const nextSteps = Array.isArray(summary.next_session_plan)
-    ? summary.next_session_plan
-    : summary.next_session
-      ? [summary.next_session]
-      : [];
-
-  // Next session
-  if (nextSteps.length) {
-    html += `<div class="summary-section">
-      <h3>Next time</h3>
-      <ul>${nextSteps.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ul>
-    </div>`;
-  }
-
-  if (Array.isArray(summary.micro_goal_review) && summary.micro_goal_review.length) {
-    html += `<div class="summary-section">
-      <h3>Micro-goals</h3>
-      <ul>${summary.micro_goal_review.map(g => `
-        <li><strong>${escapeHtml(g.goalId)}</strong> — ${Math.round((Number(g.completion) || 0) * 100)}% ${g.feedback ? `• ${escapeHtml(g.feedback)}` : ''}</li>`).join('')}
-      </ul>
-    </div>`;
-  }
-
-  summaryContent.innerHTML = html;
+  renderSummaryView(summaryContent, summary, sessionData);
 }
 
 // ── Global helpers ───────────────────────────────────
@@ -986,16 +1039,6 @@ window.__speakPhrase = (btn) => {
   // Speak shadowing phrases a bit slower for practice
   if (text) speak(text, Math.max(0.5, ttsSpeed - 0.15));
 };
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-function escapeAttr(str) {
-  if (!str) return '';
-  return str.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
 
 // ── Boot ─────────────────────────────────────────────
 init();

@@ -1,9 +1,30 @@
 // ── Vercel Serverless Function — Chat proxy ──────────
 // Mirrors server.js /api/chat endpoint for Vercel deployment
 
+// Comma-separated list of allowed origins, e.g. "https://app.example.com"
+// If unset, defaults to allowing the request's origin (permissive for demos).
+const ALLOWED = (process.env.ALLOWED_ORIGINS || '')
+  .split(',').map(s => s.trim()).filter(Boolean);
+
+function allowOrigin(req, res) {
+  const origin = req.headers.origin || '';
+  if (ALLOWED.length === 0) {
+    res.setHeader('Access-Control-Allow-Origin', origin || '*');
+    res.setHeader('Vary', 'Origin');
+    return true;
+  }
+  if (ALLOWED.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    return true;
+  }
+  return false;
+}
+
 export default async function handler(req, res) {
-  // CORS
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  if (!allowOrigin(req, res)) {
+    return res.status(403).json({ error: 'Origin not allowed' });
+  }
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Api-Key, X-Provider, X-Local-Url');
 

@@ -16,87 +16,9 @@ let modelId = 'llama-3.3-70b-versatile';
 let provider = 'groq';
 let localUrl = 'http://localhost:1234';
 
-const TURN_CONTRACT_OVERRIDE = `
-STRICT CONTRACT OVERRIDE (IGNORE ANY PREVIOUS KEY NAMES):
-Return ONLY valid JSON with EXACTLY these keys:
-{
-  "version": "1.0",
-  "type": "turn_output",
-  "reply": "string",
-  "echo_phrase": {
-    "text": "string",
-    "chunks": ["string"],
-    "deliveryTip": "string"
-  },
-  "pause_repeat": {
-    "text": "string",
-    "chunks": ["string"],
-    "deliveryTip": "string"
-  },
-  "mini_challenge": {
-    "prompt": "string",
-    "expectedFormat": "1_sentence|2_sentences|30_seconds|free",
-    "successCriteria": ["string"]
-  },
-  "soft_correction": {
-    "original": "string",
-    "recast": "string",
-    "reason": "clarity|meaning_ambiguity|high_friction"
-  } or null,
-  "micro_goal": {
-    "goalId": "string",
-    "label": "string",
-    "progressDelta": 0 or 1,
-    "encouragement": "string"
-  },
-  "new_words": [
-    {
-      "term": "string",
-      "meaning_es": "string",
-      "example": "string",
-      "object_anchor": "string"
-    }
-  ]
-}
-
-Hard rules:
-- echo_phrase, pause_repeat, mini_challenge are ALWAYS required.
-- soft_correction MUST be null unless correction improves communication.
-- No markdown. No extra keys. JSON only.`;
-
-const SUMMARY_CONTRACT_OVERRIDE = `
-Return ONLY valid JSON with EXACTLY these keys:
-{
-  "version": "1.0",
-  "type": "session_summary",
-  "communication_wins": ["string"],
-  "phrases_to_replay": ["string"],
-  "patterns_to_absorb": [
-    {
-      "pattern": "string",
-      "example": "string",
-      "tip": "string"
-    }
-  ],
-  "vocabulary": [
-    {
-      "term": "string",
-      "meaning_es": "string",
-      "context": "string",
-      "object_anchor": "string"
-    }
-  ],
-  "micro_goal_review": [
-    {
-      "goalId": "string",
-      "completion": 0.0,
-      "feedback": "string"
-    }
-  ],
-  "next_session_plan": ["string"]
-}
-
-No markdown. No extra keys. JSON only.`;
+// Per-request timeout so the UI doesn't hang forever on a stalled upstream.
+const REQUEST_TIMEOUT_MS = 45_000;
+const SUMMARY_TIMEOUT_MS = 60_000;
 
 /** Set API key, model, provider and local URL for requests */
 export function setChatConfig({ key, model, prov, lUrl }) {
@@ -120,29 +42,67 @@ function getHeaders() {
 
 /** Initialize a new conversation */
 export function initChat(level, topic, mode = 'conversation') {
-  systemPrompt = `${buildSystemPrompt(level, topic, mode)}\n\n${TURN_CONTRACT_OVERRIDE}`;
+  systemPrompt = buildSystemPrompt(level, topic, mode);
   conversationHistory = [
     { role: 'system', content: systemPrompt },
   ];
+}
+
+/**
+ * Extract a human-readable summary of an assistant turn for the LLM history.
+ * We never feed raw JSON back into the model — it copies structure and drifts.
+ */
+function replyForHistory(rawContent) {
+  try {
+    const parsed = extractFirstJsonObject(rawContent);
+    if (parsed && typeof parsed.reply === 'string' && parsed.reply.trim()) {
+      return parsed.reply.trim();
+    }
+  } catch {
+    // fall through
+  }
+  return rawContent;
+}
+
+/** Fetch helper with a hard timeout via AbortController */
+async function fetchWithTimeout(url, init, timeoutMs) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(t);
+  }
 }
 
 /** Send a user message and get the AI response (streamed) */
 export async function sendMessage(userText, onChunk) {
   conversationHistory.push({ role: 'user', content: userText });
 
-  const res = await fetch('/api/chat', {
-    method: 'POST',
-    headers: getHeaders(),
-    body: JSON.stringify({
-      model: modelId,
-      messages: conversationHistory,
-      temperature: 0.7,
-      max_tokens: 1024,
-      stream: true,
-    }),
-  });
+  let res;
+  try {
+    res = await fetchWithTimeout('/api/chat', {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({
+        model: modelId,
+        messages: conversationHistory,
+        temperature: 0.7,
+        max_tokens: 2048,
+        stream: true,
+      }),
+    }, REQUEST_TIMEOUT_MS);
+  } catch (err) {
+    // Pop the user message so retry doesn't duplicate it
+    conversationHistory.pop();
+    if (err?.name === 'AbortError') {
+      throw new Error('The model took too long to respond. Try again or switch model.');
+    }
+    throw new Error(err?.message || 'Network error reaching the chat backend.');
+  }
 
   if (!res.ok) {
+    conversationHistory.pop();
     const errText = await res.text();
     // Try to extract a readable error message from Groq's response
     let msg = `Error ${res.status}`;
@@ -189,7 +149,9 @@ export async function sendMessage(userText, onChunk) {
     }
   }
 
-  conversationHistory.push({ role: 'assistant', content: fullContent });
+  // Keep only the natural-language reply in the conversation history.
+  // This prevents the model from seeing its own JSON and copying structure.
+  conversationHistory.push({ role: 'assistant', content: replyForHistory(fullContent) });
   return fullContent;
 }
 
@@ -219,25 +181,33 @@ export async function generateSummary() {
   const summaryMessages = [
     {
       role: 'system',
-      content: `You are an English teaching assistant that analyzes conversations. ${SUMMARY_CONTRACT_OVERRIDE}`,
+      content: 'You are an English teaching assistant that analyzes conversations and produces structured JSON summaries.',
     },
     {
       role: 'user',
-      content: `${buildSummaryPrompt(history)}\n\n${SUMMARY_CONTRACT_OVERRIDE}`,
+      content: buildSummaryPrompt(history),
     },
   ];
 
-  const res = await fetch('/api/chat', {
-    method: 'POST',
-    headers: getHeaders(),
-    body: JSON.stringify({
-      model: modelId,
-      messages: summaryMessages,
-      temperature: 0.3,
-      max_tokens: 1500,
-      stream: false,
-    }),
-  });
+  let res;
+  try {
+    res = await fetchWithTimeout('/api/chat', {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({
+        model: modelId,
+        messages: summaryMessages,
+        temperature: 0.3,
+        max_tokens: 1800,
+        stream: false,
+      }),
+    }, SUMMARY_TIMEOUT_MS);
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Summary generation timed out.');
+    }
+    throw err;
+  }
 
   if (!res.ok) throw new Error('Failed to generate summary');
 
