@@ -20,6 +20,16 @@ let localUrl = 'http://localhost:1234';
 const REQUEST_TIMEOUT_MS = 45_000;
 const SUMMARY_TIMEOUT_MS = 60_000;
 
+// The server caps message count and size, so long sessions send only the
+// most recent turns (the system prompt is always kept).
+const MAX_CONTEXT_MESSAGES = 40;
+const MAX_SUMMARY_MESSAGES = 80;
+
+function messagesForRequest() {
+  const [system, ...rest] = conversationHistory;
+  return [system, ...rest.slice(-MAX_CONTEXT_MESSAGES)];
+}
+
 /** Set API key, model, provider and local URL for requests */
 export function setChatConfig({ key, model, prov, lUrl }) {
   if (key !== undefined) apiKey = key;
@@ -86,7 +96,7 @@ export async function sendMessage(userText, onChunk) {
       headers: getHeaders(),
       body: JSON.stringify({
         model: modelId,
-        messages: conversationHistory,
+        messages: messagesForRequest(),
         temperature: 0.7,
         max_tokens: 2048,
         stream: true,
@@ -175,7 +185,7 @@ export function getHistory() {
 
 /** Generate session summary */
 export async function generateSummary() {
-  const history = getHistory();
+  const history = getHistory().slice(-MAX_SUMMARY_MESSAGES);
   if (history.length < 2) return null;
 
   const summaryMessages = [

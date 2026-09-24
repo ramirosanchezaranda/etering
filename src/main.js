@@ -56,6 +56,7 @@ let currentMode = 'conversation';
 let useWebSpeech = false;   // true = browser STT, false = Groq Whisper
 let webSpeechPromise = null; // holds the Promise from startWebSpeech()
 let hasServerKey = false;    // true when the backend has its own Groq key configured
+let localProviderEnabled = true; // false when the backend refuses to proxy a local LLM
 
 // ── Turn metrics ─────────────────────────────────────
 // Captured between ptt_down → ptt_up and between TTS.start → TTS.end.
@@ -180,6 +181,9 @@ async function loadSettings() {
 
   if (key) settingsApiKey.value = key;
   if (model) settingsModel.value = model;
+  // A saved model that is no longer offered (e.g. a retired one) leaves the
+  // select empty — fall back to the default.
+  if (!settingsModel.value) settingsModel.value = 'llama-3.3-70b-versatile';
   if (prov) {
     settingsProvider.value = prov;
     toggleProviderUI(prov);
@@ -196,7 +200,7 @@ async function loadSettings() {
   }
 
   // Apply to modules
-  applyApiConfig(key || '', model || 'llama-3.3-70b-versatile', prov || 'groq', lUrl || 'http://localhost:1234');
+  applyApiConfig(key || '', settingsModel.value, prov || 'groq', lUrl || 'http://localhost:1234');
 }
 
 async function saveSettingsToDb() {
@@ -236,8 +240,7 @@ function toggleProviderUI(prov) {
   // Warn if the user picks "local" on a deployed site — it will fail.
   const warning = document.getElementById('local-prod-warning');
   if (warning) {
-    const isLocalhost = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname);
-    warning.style.display = (prov === 'local' && !isLocalhost) ? 'block' : 'none';
+    warning.style.display = (prov === 'local' && !localProviderEnabled) ? 'block' : 'none';
   }
 }
 
@@ -254,6 +257,7 @@ async function fetchServerConfig() {
     if (!res.ok) return;
     const data = await res.json();
     hasServerKey = !!data?.hasServerKey;
+    localProviderEnabled = data?.localProviderEnabled !== false;
   } catch {
     // Offline or dev backend down — assume no server key.
     hasServerKey = false;

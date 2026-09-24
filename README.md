@@ -93,8 +93,13 @@ Environment variables:
 | Name | Purpose |
 | --- | --- |
 | `GROQ_API_KEY` | Default server-side Groq key. If set, **users can use the app without configuring their own key** (see "Sharing one key with many users" below). |
-| `ALLOWED_ORIGINS` | Comma-separated origin allow-list for CORS. In production, **set this** to your deployed origin(s); otherwise the API falls back to a permissive echo of the request origin. |
-| `RATE_WINDOW_MS` / `RATE_MAX` | Rate-limit window and max requests per window for anonymous callers of the shared key (defaults: 60 000 ms / 30). Requests that bring their own `X-Api-Key` bypass this limit. |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Redis used for the shared-key rate limit. **Required on Vercel** for a real limit: serverless instances don't share memory. The `KV_REST_API_URL` / `KV_REST_API_TOKEN` variables that a Vercel KV / Upstash integration injects also work. |
+| `ALLOWED_ORIGINS` | Extra origins allowed to call the API. Same-origin requests are always accepted, so you only need this if the frontend lives on a different domain. |
+| `RATE_WINDOW_MS` / `RATE_MAX` | Rate-limit window and max requests per window per IP for anonymous callers of the shared key (defaults: 60 000 ms / 30). Requests that bring their own `X-Api-Key` bypass this limit. |
+| `ALLOWED_MODELS` | Comma-separated models the shared key may use (default: `llama-3.3-70b-versatile,llama-3.1-8b-instant`). Users with their own key can pick any model. |
+| `MAX_TOKENS` / `MAX_MESSAGES` / `MAX_INPUT_CHARS` | Server-side caps on every chat request (defaults: 2048 / 80 / 120 000). |
+| `ALLOW_LOCAL_PROVIDER` / `LOCAL_LLM_HOSTS` | The "local" provider makes the server call a URL sent by the browser. It is **off in production** (Vercel or `NODE_ENV=production`) and only reaches loopback hosts; `LOCAL_LLM_HOSTS` adds more (e.g. a LAN IP). |
+| `TRUST_PROXY` | Self-hosting behind nginx/Caddy: set to `1` so the rate limit sees the real client IP. |
 | `PORT` | Port for the Express server when self-hosting (defaults to `3001`). |
 
 ### Sharing one key with many users
@@ -104,11 +109,11 @@ If you set `GROQ_API_KEY` on the backend:
 1. The client calls `GET /api/config` at boot and learns there is a server key.
 2. The Settings dialog shows a hint saying the shared key is available — users can leave the field empty.
 3. The onboarding modal does **not** pop up on first use.
-4. Requests without `X-Api-Key` are **rate-limited per IP** (`RATE_MAX` / `RATE_WINDOW_MS`) to protect your cuota.
-5. Users who want unlimited usage can always paste their own Groq key in Settings; those requests bypass the rate limit.
+4. Requests without `X-Api-Key` are **rate-limited per IP** (`RATE_MAX` / `RATE_WINDOW_MS`) and restricted to `ALLOWED_MODELS`, with `max_tokens` and history size capped server-side.
+5. Users who want unlimited usage can always paste their own Groq key in Settings; those requests bypass the rate limit and the model allow-list.
 
 **Security checklist for a public deployment:**
-- ✅ Set `ALLOWED_ORIGINS` to your deployed origin(s) only.
+- ✅ Connect Upstash / Vercel KV so the rate limit is shared across serverless instances (without it, each instance counts on its own).
 - ✅ Tune `RATE_MAX` to something that matches your Groq plan.
 - ✅ Never check `.env` into git (`.gitignore` already excludes it).
 - ✅ Monitor your Groq billing dashboard for spikes.
@@ -144,8 +149,12 @@ npm start
 │  └─ domain/
 │      ├─ contracts.js     ← Runtime validators / normalizers
 │      └─ types.ts         ← TypeScript reference types
-├─ api/                    ← Vercel serverless handlers (mirror server.js)
-└─ server.js               ← Dev/self-host Express proxy
+├─ lib/                    ← API logic shared by both backends
+│   ├─ handlers.js         ← /api/chat, /api/stt, /api/config + origin check
+│   ├─ rate-limit.js       ← Upstash/Vercel KV or in-memory fixed window
+│   └─ config.js           ← Env-driven limits and allow-lists
+├─ api/                    ← Vercel entry points (thin wrappers over lib/)
+└─ server.js               ← Dev/self-host Express entry point (same lib/)
 ```
 
 The LLM always returns a strict v1.0 JSON contract (see `src/prompts.js`). The frontend normalizes and validates it through `src/domain/contracts.js`, so partial or drifted responses still render something useful.
@@ -156,13 +165,13 @@ The LLM always returns a strict v1.0 JSON contract (see `src/prompts.js`). The f
 npm test
 ```
 
-Runs the Node-native test suite (no extra dependency). Covers the LLM contract normalizers/validators and the voice session state machine.
+Runs the Node-native test suite (no extra dependency). Covers the LLM contract normalizers/validators, the voice session state machine and the API proxy (origin check, rate limit, model allow-list, local-provider guard).
 
 ## Privacy
 
 - **Everything sensitive lives on your machine.** Sessions, vocabulary, challenge progress and the API key are stored in your browser via IndexedDB.
 - **The API key is encrypted at rest** with AES-GCM using a per-device key stored in `localStorage`. Clearing site data invalidates saved secrets.
-- **CORS is configurable.** In production set `ALLOWED_ORIGINS` so the API only answers your deployed origins.
+- **The API only answers its own origin** (plus `ALLOWED_ORIGINS`). Logs never include API keys or transcripts.
 - **No third-party analytics.** The only outbound calls are:
   - To your configured LLM provider (Groq or your local server).
   - To Google Fonts (for the `Inter Tight` typeface).

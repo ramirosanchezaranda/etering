@@ -1,0 +1,191 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { getConfig } from '../lib/config.js';
+import { hitRateLimit, _resetMemoryRateLimit } from '../lib/rate-limit.js';
+import {
+  HttpError,
+  isOriginAllowed,
+  resolveLocalUrl,
+  sanitizeChatBody,
+  handleChat,
+  handleStt,
+  withApi,
+} from '../lib/handlers.js';
+
+const ENV_KEYS = ['VERCEL', 'NODE_ENV', 'ALLOWED_ORIGINS', 'ALLOW_LOCAL_PROVIDER', 'GROQ_API_KEY', 'RATE_MAX', 'LOCAL_LLM_HOSTS'];
+
+beforeEach(() => {
+  for (const k of ENV_KEYS) delete process.env[k];
+  _resetMemoryRateLimit();
+});
+
+function mockRes() {
+  return {
+    statusCode: 200,
+    headers: {},
+    body: undefined,
+    headersSent: false,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; this.headersSent = true; return this; },
+    setHeader(k, v) { this.headers[k.toLowerCase()] = v; },
+    write() { this.headersSent = true; },
+    end() { this.headersSent = true; return this; },
+  };
+}
+
+function chatBody(overrides = {}) {
+  return {
+    model: 'llama-3.3-70b-versatile',
+    messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'hi' }],
+    temperature: 0.7,
+    max_tokens: 2048,
+    stream: false,
+    ...overrides,
+  };
+}
+
+// ── config ───────────────────────────────────────────
+
+test('config: dev allows the Vite origin and the local provider', () => {
+  const cfg = getConfig();
+  assert.ok(cfg.allowedOrigins.includes('http://localhost:5173'));
+  assert.equal(cfg.localProviderEnabled, true);
+});
+
+test('config: on Vercel no extra origins and no local provider by default', () => {
+  process.env.VERCEL = '1';
+  const cfg = getConfig();
+  assert.deepEqual(cfg.allowedOrigins, []);
+  assert.equal(cfg.localProviderEnabled, false);
+});
+
+// ── origin check ─────────────────────────────────────
+
+test('origin: same-origin, allow-listed and missing Origin pass; others fail', () => {
+  assert.equal(isOriginAllowed('https://app.example.com', 'app.example.com', []), true);
+  assert.equal(isOriginAllowed('https://other.example.com', 'app.example.com', ['https://other.example.com']), true);
+  assert.equal(isOriginAllowed('', 'app.example.com', []), true);
+  assert.equal(isOriginAllowed('https://evil.example', 'app.example.com', []), false);
+  assert.equal(isOriginAllowed('not a url', 'app.example.com', []), false);
+});
+
+test('withApi rejects foreign origins with 403 and answers preflight', async () => {
+  process.env.VERCEL = '1';
+  const handler = withApi(() => assert.fail('should not run'), ['POST']);
+
+  const res = mockRes();
+  await handler({ method: 'POST', headers: { origin: 'https://evil.example', host: 'app.example.com' } }, res);
+  assert.equal(res.statusCode, 403);
+
+  const pre = mockRes();
+  await handler({ method: 'OPTIONS', headers: { origin: 'https://app.example.com', host: 'app.example.com' } }, pre);
+  assert.equal(pre.statusCode, 204);
+  assert.equal(pre.headers['access-control-allow-origin'], 'https://app.example.com');
+});
+
+// ── local provider (SSRF guard) ──────────────────────
+
+test('local url: loopback allowed, other hosts rejected', () => {
+  const cfg = getConfig();
+  assert.equal(resolveLocalUrl('http://localhost:1234/', cfg), 'http://localhost:1234/v1/chat/completions');
+  assert.equal(resolveLocalUrl('http://127.0.0.1:11434', cfg), 'http://127.0.0.1:11434/v1/chat/completions');
+  assert.throws(() => resolveLocalUrl('http://169.254.169.254', cfg), HttpError);
+  assert.throws(() => resolveLocalUrl('file:///etc/passwd', cfg), HttpError);
+  assert.throws(() => resolveLocalUrl('http://localhost.evil.example', cfg), HttpError);
+});
+
+test('local url: extra hosts via LOCAL_LLM_HOSTS', () => {
+  process.env.LOCAL_LLM_HOSTS = '192.168.1.50';
+  assert.equal(resolveLocalUrl('http://192.168.1.50:1234', getConfig()), 'http://192.168.1.50:1234/v1/chat/completions');
+});
+
+test('local url: disabled in production', () => {
+  process.env.VERCEL = '1';
+  assert.throws(() => resolveLocalUrl('http://localhost:1234', getConfig()), (e) => e.status === 403);
+});
+
+// ── chat body sanitation ─────────────────────────────
+
+test('sanitize: shared key only allows listed models', () => {
+  const cfg = getConfig();
+  assert.throws(() => sanitizeChatBody(chatBody({ model: 'some-huge-model' }), cfg, { restrictModel: true }),
+    (e) => e.status === 400);
+  assert.equal(sanitizeChatBody(chatBody({ model: 'some-huge-model' }), cfg, { restrictModel: false }).model,
+    'some-huge-model');
+});
+
+test('sanitize: caps max_tokens, clamps temperature and drops unknown fields', () => {
+  const out = sanitizeChatBody(chatBody({ max_tokens: 999_999, temperature: 9, tools: [{}], n: 50 }),
+    getConfig(), { restrictModel: true });
+  assert.equal(out.max_tokens, 2048);
+  assert.equal(out.temperature, 2);
+  assert.equal(out.tools, undefined);
+  assert.equal(out.n, undefined);
+});
+
+test('sanitize: rejects bad roles, too many messages and oversized input', () => {
+  const cfg = getConfig();
+  assert.throws(() => sanitizeChatBody(chatBody({ messages: [{ role: 'tool', content: 'x' }] }), cfg, { restrictModel: false }));
+  const many = Array.from({ length: cfg.maxMessages + 1 }, () => ({ role: 'user', content: 'x' }));
+  assert.throws(() => sanitizeChatBody(chatBody({ messages: many }), cfg, { restrictModel: false }), (e) => e.status === 413);
+  const huge = [{ role: 'user', content: 'x'.repeat(cfg.maxInputChars + 1) }];
+  assert.throws(() => sanitizeChatBody(chatBody({ messages: huge }), cfg, { restrictModel: false }), (e) => e.status === 413);
+});
+
+// ── rate limit ───────────────────────────────────────
+
+test('rate limit: blocks after max hits within the window, resets after', async () => {
+  const opts = { windowMs: 1000, max: 2 };
+  assert.equal((await hitRateLimit('1.2.3.4', opts, 0)).ok, true);
+  assert.equal((await hitRateLimit('1.2.3.4', opts, 10)).ok, true);
+  const blocked = await hitRateLimit('1.2.3.4', opts, 20);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.retryAfter, 1);
+  assert.equal((await hitRateLimit('5.6.7.8', opts, 20)).ok, true);
+  assert.equal((await hitRateLimit('1.2.3.4', opts, 1001)).ok, true);
+});
+
+test('chat: shared key is rate limited per IP; own key is not', async () => {
+  process.env.GROQ_API_KEY = 'server-key';
+  process.env.RATE_MAX = '1';
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response(JSON.stringify({ choices: [] }), { status: 200 });
+  };
+  try {
+    const req = (headers = {}) => ({ method: 'POST', headers, body: chatBody(), ip: '9.9.9.9' });
+
+    const first = mockRes();
+    await handleChat(req(), first);
+    assert.equal(first.statusCode, 200);
+
+    const second = mockRes();
+    await handleChat(req(), second);
+    assert.equal(second.statusCode, 429);
+    assert.ok(second.headers['retry-after']);
+
+    const own = mockRes();
+    await handleChat(req({ 'x-api-key': 'user-key' }), own);
+    assert.equal(own.statusCode, 200);
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('chat: no key anywhere → 401', async () => {
+  const res = mockRes();
+  await handleChat({ method: 'POST', headers: {}, body: chatBody() }, res);
+  assert.equal(res.statusCode, 401);
+});
+
+test('stt: rejects oversized audio before calling upstream', async () => {
+  process.env.GROQ_API_KEY = 'server-key';
+  const res = mockRes();
+  const audio = 'A'.repeat(getConfig().maxAudioBase64 + 1);
+  await handleStt({ method: 'POST', headers: {}, body: { audio, mimeType: 'audio/webm' } }, res);
+  assert.equal(res.statusCode, 413);
+});
