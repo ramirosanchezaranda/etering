@@ -71,6 +71,18 @@ That starts the Express proxy (port `3001`) and the Vite dev server (port `5173`
 | **Echo Drills** | Intensive repetition. Every turn floods you with three topic-specific phrases to shadow. |
 | **Shadowing** | The AI plays the main phrase twice (reference + slower replay) so you can speak *along with* it, copying rhythm and melody in real time. |
 
+## Lessons tab
+
+Quick tools for real-life vocabulary, outside a voice session:
+
+| Tool | What it does |
+| --- | --- |
+| **Tiny Lesson** | Describe a situation ("reservar mesa para cuatro", "perdí el pasaporte") and get vocabulary, ready-to-use phrases and grammar/culture tips for it. |
+| **Slang Hang** | A realistic conversation between two native speakers, revealed one message at a time. Tap a highlighted expression to see what it means; translate any message. Replies that come back as a single line are retried automatically. |
+| **Word Cam** | Take or pick a photo; the vision model names the objects in it and gives related words and example phrases. Photos are downscaled to 1024 px JPEG in the browser before upload. |
+
+Every word and phrase can be played with TTS, and words can be saved to your vocabulary (IndexedDB).
+
 ## Keyboard shortcuts
 
 - **Space (hold)** — push-to-talk (only when the chat input is not focused)
@@ -97,6 +109,7 @@ Environment variables:
 | `ALLOWED_ORIGINS` | Extra origins allowed to call the API. Same-origin requests are always accepted, so you only need this if the frontend lives on a different domain. |
 | `RATE_WINDOW_MS` / `RATE_MAX` | Rate-limit window and max requests per window per IP for anonymous callers of the shared key (defaults: 60 000 ms / 30). Requests that bring their own `X-Api-Key` bypass this limit. |
 | `ALLOWED_MODELS` | Comma-separated models the shared key may use (default: `llama-3.3-70b-versatile,llama-3.1-8b-instant`). Users with their own key can pick any model. |
+| `VISION_MODEL` / `MAX_IMAGE_CHARS` | Model used by Word Cam (default `meta-llama/llama-4-scout-17b-16e-instruct`) and the max size of the inline image (default 3 000 000 chars). With the shared key, image requests may only use this model. |
 | `MAX_TOKENS` / `MAX_MESSAGES` / `MAX_INPUT_CHARS` | Server-side caps on every chat request (defaults: 2048 / 80 / 120 000). |
 | `ALLOW_LOCAL_PROVIDER` / `LOCAL_LLM_HOSTS` | The "local" provider makes the server call a URL sent by the browser. It is **off in production** (Vercel or `NODE_ENV=production`) and only reaches loopback hosts; `LOCAL_LLM_HOSTS` adds more (e.g. a LAN IP). |
 | `TRUST_PROXY` | Self-hosting behind nginx/Caddy: set to `1` so the rate limit sees the real client IP. |

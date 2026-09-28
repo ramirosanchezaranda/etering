@@ -12,6 +12,7 @@ import { renderHistory } from './ui/history.js';
 import { renderChallenge } from './ui/challenge.js';
 import { renderAssistantMessage } from './ui/messages.js';
 import { renderSummary as renderSummaryView } from './ui/summary.js';
+import { initLessons } from './ui/lessons.js';
 
 // ── DOM Elements ─────────────────────────────────────
 const setupScreen  = document.getElementById('setup-screen');
@@ -57,6 +58,7 @@ let useWebSpeech = false;   // true = browser STT, false = Groq Whisper
 let webSpeechPromise = null; // holds the Promise from startWebSpeech()
 let hasServerKey = false;    // true when the backend has its own Groq key configured
 let localProviderEnabled = true; // false when the backend refuses to proxy a local LLM
+let visionModel = 'meta-llama/llama-4-scout-17b-16e-instruct'; // overridden by /api/config
 
 // ── Turn metrics ─────────────────────────────────────
 // Captured between ptt_down → ptt_up and between TTS.start → TTS.end.
@@ -258,6 +260,7 @@ async function fetchServerConfig() {
     const data = await res.json();
     hasServerKey = !!data?.hasServerKey;
     localProviderEnabled = data?.localProviderEnabled !== false;
+    if (data?.visionModel) visionModel = data.visionModel;
   } catch {
     // Offline or dev backend down — assume no server key.
     hasServerKey = false;
@@ -323,6 +326,9 @@ async function init() {
       const active = document.getElementById(`setup-tab-${tab}`);
       if (active) active.classList.remove('hidden');
 
+      // Lessons render wider content than the setup form.
+      document.querySelector('.setup-card')?.classList.toggle('wide', tab === 'lessons');
+
       if (tab === 'history') {
         await renderHistory(document.getElementById('history-list'));
       } else if (tab === 'challenge') {
@@ -333,6 +339,12 @@ async function init() {
       }
     });
   }
+
+  initLessons(document.getElementById('setup-tab-lessons'), {
+    speak: (text) => speak(text, Math.max(0.5, ttsSpeed - 0.1)),
+    getLevel: () => levelSelect.value,
+    getVisionModel: () => visionModel,
+  });
 
   btnStart.addEventListener('click', handleStart);
   btnEndSession.addEventListener('click', handleEndSession);
@@ -347,6 +359,7 @@ async function init() {
     document.querySelectorAll('.setup-tab').forEach(el => el.classList.add('hidden'));
     const practiceTab = document.getElementById('setup-tab-practice');
     if (practiceTab) practiceTab.classList.remove('hidden');
+    document.querySelector('.setup-card')?.classList.remove('wide');
   });
 
   textInput.addEventListener('keydown', (e) => {

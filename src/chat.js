@@ -114,15 +114,7 @@ export async function sendMessage(userText, onChunk) {
   if (!res.ok) {
     conversationHistory.pop();
     const errText = await res.text();
-    // Try to extract a readable error message from Groq's response
-    let msg = `Error ${res.status}`;
-    try {
-      const errJson = JSON.parse(errText);
-      const inner = typeof errJson.error === 'string' ? JSON.parse(errJson.error) : errJson.error;
-      msg = inner?.error?.message || inner?.message || errJson.error || msg;
-    } catch {
-      msg = errText.slice(0, 200) || msg;
-    }
+    const msg = readableError(res.status, errText);
     throw new Error(msg);
   }
 
@@ -183,81 +175,76 @@ export function getHistory() {
   return conversationHistory.filter(m => m.role !== 'system');
 }
 
-/** Generate session summary */
-export async function generateSummary() {
-  const history = getHistory().slice(-MAX_SUMMARY_MESSAGES);
-  if (history.length < 2) return null;
+/** Current provider/model, for features that pick their own model (e.g. vision). */
+export function getChatConfig() {
+  return { provider, model: modelId };
+}
 
-  const summaryMessages = [
-    {
-      role: 'system',
-      content: 'You are an English teaching assistant that analyzes conversations and produces structured JSON summaries.',
-    },
-    {
-      role: 'user',
-      content: buildSummaryPrompt(history),
-    },
-  ];
+function readableError(status, errText) {
+  let msg = `Error ${status}`;
+  try {
+    const errJson = JSON.parse(errText);
+    const inner = typeof errJson.error === 'string' ? JSON.parse(errJson.error) : errJson.error;
+    msg = inner?.error?.message || inner?.message || errJson.error || msg;
+  } catch {
+    try {
+      msg = JSON.parse(errText)?.error || errText.slice(0, 200) || msg;
+    } catch {
+      msg = errText.slice(0, 200) || msg;
+    }
+  }
+  return msg;
+}
 
+/**
+ * One-shot (non-streamed) completion that must return a JSON object.
+ * Used by the session summary and the Lessons tools.
+ */
+export async function requestJson({ messages, model = modelId, temperature = 0.5, maxTokens = 1800, timeoutMs = SUMMARY_TIMEOUT_MS }) {
   let res;
   try {
     res = await fetchWithTimeout('/api/chat', {
       method: 'POST',
       headers: getHeaders(),
-      body: JSON.stringify({
-        model: modelId,
-        messages: summaryMessages,
-        temperature: 0.3,
-        max_tokens: 1800,
-        stream: false,
-      }),
-    }, SUMMARY_TIMEOUT_MS);
+      body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens, stream: false }),
+    }, timeoutMs);
   } catch (err) {
-    if (err?.name === 'AbortError') {
-      throw new Error('Summary generation timed out.');
-    }
-    throw err;
+    if (err?.name === 'AbortError') throw new Error('The model took too long to respond. Try again.');
+    throw new Error(err?.message || 'Network error reaching the chat backend.');
   }
 
-  if (!res.ok) throw new Error('Failed to generate summary');
-
-  // Non-streamed response comes as SSE too from our proxy, let's handle both
   const text = await res.text();
+  if (!res.ok) throw new Error(readableError(res.status, text));
 
-  // Try to parse as regular JSON first
-  let rawSummary = null;
+  let content = '';
   try {
-    const json = JSON.parse(text);
-    if (json.choices) {
-      const content = json.choices[0].message.content;
-      rawSummary = extractFirstJsonObject(content);
-    } else {
-      rawSummary = json;
-    }
+    content = JSON.parse(text)?.choices?.[0]?.message?.content || '';
   } catch {
-    // It might be SSE stream
+    content = text;
   }
+  const parsed = extractFirstJsonObject(content);
+  if (!parsed) throw new Error('The model returned an unexpected format. Try again.');
+  return parsed;
+}
 
-  // Parse SSE chunks
-  let fullContent = '';
-  const lines = text.split('\n');
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith('data: ')) continue;
-    const data = trimmed.slice(6);
-    if (data === '[DONE]') continue;
-    try {
-      const parsed = JSON.parse(data);
-      const delta = parsed.choices?.[0]?.delta?.content || parsed.choices?.[0]?.message?.content || '';
-      fullContent += delta;
-    } catch {}
-  }
+/** Generate session summary */
+export async function generateSummary() {
+  const history = getHistory().slice(-MAX_SUMMARY_MESSAGES);
+  if (history.length < 2) return null;
 
-  if (!rawSummary) {
-    rawSummary = extractFirstJsonObject(fullContent);
-  }
+  const rawSummary = await requestJson({
+    messages: [
+      {
+        role: 'system',
+        content: 'You are an English teaching assistant that analyzes conversations and produces structured JSON summaries.',
+      },
+      { role: 'user', content: buildSummaryPrompt(history) },
+    ],
+    temperature: 0.3,
+    maxTokens: 1800,
+  });
 
-  const normalized = normalizeSummaryOutput(rawSummary || {});
+  const normalized = normalizeSummaryOutput(rawSummary);
   const validation = validateSummaryOutput(normalized);
   if (!validation.ok) {
     normalized.validation_errors = validation.errors;

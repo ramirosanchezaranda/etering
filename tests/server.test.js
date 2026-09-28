@@ -133,6 +133,25 @@ test('sanitize: rejects bad roles, too many messages and oversized input', () =>
   assert.throws(() => sanitizeChatBody(chatBody({ messages: huge }), cfg, { restrictModel: false }), (e) => e.status === 413);
 });
 
+test('sanitize: one inline image allowed, only with the vision model on the shared key', () => {
+  const cfg = getConfig();
+  const img = (url) => [{ role: 'user', content: [{ type: 'text', text: 'what is this?' }, { type: 'image_url', image_url: { url } }] }];
+  const dataUrl = 'data:image/jpeg;base64,AAAA';
+
+  const ok = sanitizeChatBody(chatBody({ model: cfg.visionModel, messages: img(dataUrl) }), cfg, { restrictModel: true });
+  assert.equal(ok.messages[0].content[1].image_url.url, dataUrl);
+
+  assert.throws(() => sanitizeChatBody(chatBody({ messages: img(dataUrl) }), cfg, { restrictModel: true }),
+    (e) => e.status === 400, 'text model cannot take images with the shared key');
+  assert.throws(() => sanitizeChatBody(chatBody({ model: cfg.visionModel, messages: img('https://example.com/x.jpg') }), cfg, { restrictModel: true }),
+    (e) => e.status === 400, 'remote image URLs are rejected');
+  assert.throws(() => sanitizeChatBody(chatBody({ model: cfg.visionModel, messages: [...img(dataUrl), ...img(dataUrl)] }), cfg, { restrictModel: true }),
+    (e) => e.status === 400, 'only one image');
+  assert.throws(() => sanitizeChatBody(chatBody({ model: cfg.visionModel, messages: img('data:image/jpeg;base64,' + 'A'.repeat(cfg.maxImageChars)) }), cfg, { restrictModel: true }),
+    (e) => e.status === 413);
+  assert.throws(() => sanitizeChatBody(chatBody({ model: cfg.visionModel, messages: [{ role: 'user', content: [] }] }), cfg, { restrictModel: true }));
+});
+
 // ── rate limit ───────────────────────────────────────
 
 test('rate limit: blocks after max hits within the window, resets after', async () => {

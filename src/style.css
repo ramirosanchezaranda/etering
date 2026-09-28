@@ -1414,3 +1414,284 @@ body {
   from { opacity: 0; transform: translateY(4px); }
   to   { opacity: 1; transform: translateY(0); }
 }
+
+/* ── Lessons tab (Tiny Lesson / Slang Hang / Word Cam) ───────────── */
+.setup-card.wide { max-width: 560px; }
+
+.lesson-tools {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.lesson-tools button {
+  flex: 1;
+  padding: 8px 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.lesson-tools button.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.lesson-hint {
+  font-size: 0.85rem;
+  color: var(--text-2);
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+
+.lesson-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -6px 0 4px;
+}
+.lesson-chip {
+  padding: 6px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.lesson-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+.lesson-output { margin-top: 18px; }
+.lesson-output:empty { display: none; }
+.lesson-output .section-label {
+  display: block;
+  margin: 16px 0 6px;
+  color: var(--accent);
+}
+
+.lesson-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.88rem;
+}
+.lesson-status .dots span {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px;
+  background: var(--text-dim);
+  border-radius: 50%;
+  animation: bounce 1.4s infinite both;
+}
+.lesson-status .dots span:nth-child(2) { animation-delay: 0.16s; }
+.lesson-status .dots span:nth-child(3) { animation-delay: 0.32s; }
+.lesson-error {
+  background: var(--error-soft);
+  color: var(--error);
+}
+
+.lesson-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.lesson-scene {
+  font-size: 0.88rem;
+  color: var(--text-2);
+  font-style: italic;
+  margin-bottom: 6px;
+}
+
+.lesson-list { list-style: none; }
+.lesson-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.lesson-row:last-child { border-bottom: none; }
+.lesson-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lesson-term { font-weight: 600; }
+.lesson-phrase { font-weight: 500; line-height: 1.4; }
+.lesson-tr { font-size: 0.84rem; color: var(--text-2); }
+.lesson-note { font-size: 0.78rem; color: var(--text-dim); font-style: italic; }
+
+.lesson-save {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.lesson-save:hover:not(:disabled) { border-color: var(--success); color: var(--success); }
+.lesson-save:disabled { color: var(--success); border-color: var(--success); cursor: default; }
+
+.lesson-tips { padding-left: 18px; font-size: 0.88rem; line-height: 1.5; }
+.lesson-tips li { margin-bottom: 8px; }
+.lesson-example {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-style: italic;
+  color: var(--text-2);
+}
+
+.lesson-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+.btn-secondary {
+  padding: 9px 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-secondary:hover { border-color: var(--accent); }
+.lesson-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+/* Slang Hang thread */
+.slang-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.slang-msg {
+  max-width: 88%;
+  animation: fade-in 0.2s ease;
+}
+.slang-msg.left { align-self: flex-start; }
+.slang-msg.right { align-self: flex-end; text-align: right; }
+.slang-speaker {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  margin-bottom: 3px;
+}
+.slang-bubble {
+  display: inline-block;
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  line-height: 1.5;
+}
+.slang-msg.right .slang-bubble { background: var(--accent-soft); }
+.slang-term {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.slang-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 5px;
+}
+.slang-msg.right .slang-actions { justify-content: flex-end; }
+.slang-translation,
+.slang-explain {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: var(--radius-xs);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  text-align: left;
+}
+.slang-translation { color: var(--text-2); font-style: italic; }
+.slang-explain {
+  background: var(--surface);
+  border: 1px solid var(--accent);
+}
+.slang-explain .speak-btn-inline { display: inline-flex; vertical-align: middle; margin-left: 4px; }
+.slang-explain .lesson-note { margin-left: 6px; }
+.slang-explain .lesson-save { margin-top: 6px; }
+
+/* Word Cam */
+.cam-picker {
+  display: block;
+  padding: 18px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  text-align: center;
+  color: var(--text-2);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.cam-picker:hover { border-color: var(--accent); color: var(--accent); }
+.cam-picker input { display: none; }
+.cam-preview {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+  margin-top: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.cam-objects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+.cam-object {
+  padding: 6px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.cam-object.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
