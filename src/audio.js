@@ -47,14 +47,9 @@ export function stopRecording() {
       return;
     }
 
-    mediaRecorder.onstop = async () => {
+    mediaRecorder.onstop = () => {
       const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType });
-      const base64 = await blobToBase64(blob);
-      resolve({
-        audio: base64,
-        mimeType: mediaRecorder.mimeType,
-        blob,
-      });
+      resolve({ blob, mimeType: mediaRecorder.mimeType });
     };
 
     mediaRecorder.stop();
@@ -82,18 +77,18 @@ export function setAudioApiKey(key) {
   apiKey = key;
 }
 
-/** Send audio to backend for STT */
+/** Send audio to backend for STT (raw bytes, not base64) */
 export async function transcribe(audioData) {
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = {
+    'Content-Type': 'application/octet-stream',
+    'X-Audio-Type': audioData.mimeType || 'audio/webm',
+  };
   if (apiKey) headers['X-Api-Key'] = apiKey;
 
   const res = await fetch('/api/stt', {
     method: 'POST',
     headers,
-    body: JSON.stringify({
-      audio: audioData.audio,
-      mimeType: audioData.mimeType,
-    }),
+    body: audioData.blob,
   });
 
   if (!res.ok) {
@@ -175,18 +170,4 @@ export function stopWebSpeech() {
 /** Check if Web Speech is currently listening */
 export function isWebSpeechListening() {
   return recognition !== null;
-}
-
-// ── Helpers ──────────────────────────────────────────
-
-function blobToBase64(blob) {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      // Remove data:audio/...;base64, prefix
-      const base64 = reader.result.split(',')[1];
-      resolve(base64);
-    };
-    reader.readAsDataURL(blob);
-  });
 }

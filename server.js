@@ -13,6 +13,7 @@ const trustProxy = process.env.TRUST_PROXY;
 if (trustProxy) app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
 
 app.use(express.json({ limit: '5mb' }));
+app.use(express.raw({ type: 'application/octet-stream', limit: '5mb' }));
 
 app.all('/api/config', withApi(handleConfig, ['GET']));
 app.all('/api/chat', withApi(handleChat, ['POST']));

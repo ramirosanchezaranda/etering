@@ -213,28 +213,37 @@ export async function getErrors() {
   return getAll('errors');
 }
 
-/** Save or update a challenge day */
-export async function upsertChallengeDay(day) {
-  if (!day || typeof day !== 'object') return null;
+const PRACTICE_ID = 'practice';
 
-  const challengeId = day.challengeId || 'default_challenge';
-  const dayNumber = day.dayNumber || 1;
-  const id = day.id || `${challengeId}_${dayNumber}`;
-
+/**
+ * Mark a calendar day as practiced. One record per local date; each
+ * qualifying activity (session, review…) is appended to it.
+ */
+export async function recordPracticeDay(dateKey, activity) {
+  const id = `${PRACTICE_ID}_${dateKey}`;
+  const existing = await get('challenge_days', id);
+  const activities = [...(existing?.activities || []), { ...activity, at: new Date().toISOString() }];
   return put('challenge_days', {
-    ...day,
     id,
-    challengeId,
-    dayNumber,
-    date: day.date || new Date().toISOString(),
+    challengeId: PRACTICE_ID,
+    dateKey,
+    status: 'completed',
+    activities: activities.slice(-20),
+    date: existing?.date || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
 }
 
-/** Get all challenge days or by challengeId */
-export async function getChallengeDays(challengeId) {
-  if (!challengeId) return getAll('challenge_days');
-  return getByIndex('challenge_days', 'challengeId', challengeId);
+/**
+ * All practiced dates. Records from the old turn-based challenge
+ * (challengeId "default_21_day") are read by the date they were saved on.
+ */
+export async function getPracticeDates(toDateKey) {
+  const all = await getAll('challenge_days');
+  return all
+    .filter(d => d.status === 'completed')
+    .map(d => d.dateKey || (d.date ? toDateKey(d.date) : null))
+    .filter(Boolean);
 }
 
 /** Save/retrieve user settings */

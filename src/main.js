@@ -4,7 +4,8 @@ import { initAudio, startRecording, stopRecording, isRecording, transcribe, rele
 import { initChat, sendMessage, parseResponse, generateSummary, resetChat, setChatConfig } from './chat.js';
 import { initTTS, speak, stop as stopTTS } from './tts.js';
 import { startSession, addExchange, endSession, addSessionTransition } from './session.js';
-import { saveSession, saveExercises, saveErrors, upsertWord, setSetting, getSetting, upsertChallengeDay } from './db.js';
+import { saveSession, saveExercises, saveErrors, upsertWord, setSetting, getSetting, recordPracticeDay } from './db.js';
+import { toDateKey, sessionQualifies } from './domain/streak.js';
 import { createSessionMachine } from './core/session-machine.js';
 import { createTurnOrchestrator } from './core/turn-orchestrator.js';
 import { encryptSecret, decryptSecret } from './core/secret-store.js';
@@ -13,6 +14,7 @@ import { renderChallenge } from './ui/challenge.js';
 import { renderAssistantMessage } from './ui/messages.js';
 import { renderSummary as renderSummaryView } from './ui/summary.js';
 import { initLessons } from './ui/lessons.js';
+import { extractPartialReply } from './domain/stream.js';
 
 // ── DOM Elements ─────────────────────────────────────
 const setupScreen  = document.getElementById('setup-screen');
@@ -67,6 +69,11 @@ let recordingStartedAt = 0;   // ms timestamp at PTT down / text submit
 let userSpeakingMs = 0;       // ms spent recording the last user turn
 let ttsStartedAt = 0;         // ms timestamp when TTS began speaking
 let aiSpeakingMs = 0;         // ms the assistant TTS spoke in last turn
+
+// Long recordings are slow to transcribe and can exceed the upload limit,
+// so push-to-talk stops by itself after a minute.
+const MAX_RECORDING_MS = 60_000;
+let recordingLimitTimer = null;
 
 const sessionMachine = createSessionMachine();
 const turnOrchestrator = createTurnOrchestrator({ machine: sessionMachine, sendMessage, parseResponse });
@@ -601,6 +608,9 @@ async function handleRecordStart() {
     startRecording();
   }
 
+  clearTimeout(recordingLimitTimer);
+  recordingLimitTimer = setTimeout(handleRecordStop, MAX_RECORDING_MS);
+
   btnRecord.classList.add('recording');
   recordingIndicator.classList.remove('hidden');
   textInput.classList.add('hidden');
@@ -610,6 +620,7 @@ async function handleRecordStop() {
   // Guard: check the correct recording source
   const wasRecording = useWebSpeech ? isWebSpeechListening() : isRecording();
   if (!wasRecording) return;
+  clearTimeout(recordingLimitTimer);
 
   if (sessionMachine.can('ptt_up')) {
     sessionMachine.transition('ptt_up', {
@@ -894,28 +905,7 @@ async function handleEndSession() {
     await saveSession({ ...sessionData, summary });
     await saveExercises(sessionData.exercises || []);
 
-    const today = new Date();
-    const dayNumber = Math.max(1, Math.min(21, Math.ceil((sessionData.totalTurns || 1) / 3)));
-    await upsertChallengeDay({
-      challengeId: 'default_21_day',
-      dayNumber,
-      date: today.toISOString(),
-      status: 'completed',
-      required: {
-        minMinutes: 5,
-        minTurns: 3,
-        includeVoiceRecording: false,
-      },
-      result: {
-        sessionId: sessionData.id,
-        reflection: (summary.communication_wins && summary.communication_wins[0]) || 'Session completed.',
-        streakAfterCompletion: dayNumber,
-      },
-      focus: {
-        topic: sessionData.topic || '',
-        microGoalLabel: sessionData.microGoals?.[0]?.label || 'Speak every turn',
-      },
-    });
+    await recordSessionPractice(sessionData);
 
     if (sessionData.errors.length) {
       await saveErrors(sessionData.errors);
@@ -948,6 +938,7 @@ async function handleEndSession() {
     console.error('Summary error:', err);
     summaryContent.innerHTML = '<p style="text-align:center;color:var(--text-dim)">Couldn\'t generate summary, but your session was saved.</p>';
     await saveSession(sessionData);
+    await recordSessionPractice(sessionData);
 
     if (sessionMachine.can('summary_fail')) {
       sessionMachine.transition('summary_fail', { message: err?.message || 'summary_failed' });
@@ -962,6 +953,21 @@ async function handleEndSession() {
   }
 
   resetChat();
+}
+
+/** Count the session toward the daily streak when it had real practice. */
+async function recordSessionPractice(sessionData) {
+  if (!sessionQualifies(sessionData)) return;
+  try {
+    await recordPracticeDay(toDateKey(sessionData.startAt), {
+      type: 'session',
+      sessionId: sessionData.id,
+      turns: sessionData.totalTurns,
+      seconds: sessionData.durationSeconds,
+    });
+  } catch (err) {
+    console.warn('Could not record practice day', err);
+  }
 }
 
 // ── UI Helpers ───────────────────────────────────────
@@ -998,44 +1004,6 @@ function addLoadingMessage() {
   messagesEl.appendChild(el);
   scrollToBottom();
   return el;
-}
-
-/**
- * Try to extract the "reply" field from a partial streamed JSON buffer so we
- * can show progressive text to the user instead of three dots forever.
- * Returns empty string while the key hasn't appeared yet.
- */
-function extractPartialReply(buffer) {
-  if (!buffer || typeof buffer !== 'string') return '';
-  const keyIdx = buffer.indexOf('"reply"');
-  if (keyIdx < 0) return '';
-
-  // Find the opening quote of the value
-  const afterKey = buffer.slice(keyIdx + 7);
-  const colonIdx = afterKey.indexOf(':');
-  if (colonIdx < 0) return '';
-
-  const tail = afterKey.slice(colonIdx + 1);
-  const openQuote = tail.indexOf('"');
-  if (openQuote < 0) return '';
-
-  let out = '';
-  for (let i = openQuote + 1; i < tail.length; i++) {
-    const c = tail[i];
-    if (c === '\\') {
-      const next = tail[i + 1];
-      if (next === 'n') out += '\n';
-      else if (next === 't') out += '\t';
-      else if (next === '"') out += '"';
-      else if (next === '\\') out += '\\';
-      else if (next) out += next;
-      i++;
-      continue;
-    }
-    if (c === '"') return out; // closing quote reached
-    out += c;
-  }
-  return out; // still streaming — partial string
 }
 
 function scrollToBottom() {

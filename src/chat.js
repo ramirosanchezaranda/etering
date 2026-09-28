@@ -8,6 +8,7 @@ import {
   normalizeSummaryOutput,
   validateSummaryOutput,
 } from './domain/contracts.js';
+import { parseSseChunk } from './domain/stream.js';
 
 let conversationHistory = [];
 let systemPrompt = '';
@@ -129,26 +130,17 @@ export async function sendMessage(userText, onChunk) {
     if (done) break;
 
     buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop() || '';
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith('data: ')) continue;
-      const data = trimmed.slice(6);
-      if (data === '[DONE]') continue;
-
-      try {
-        const parsed = JSON.parse(data);
-        const delta = parsed.choices?.[0]?.delta?.content;
-        if (delta) {
-          fullContent += delta;
-          if (onChunk) onChunk(delta, fullContent);
-        }
-      } catch {
-        // Skip malformed chunks
-      }
+    const { deltas, rest } = parseSseChunk(buffer);
+    buffer = rest;
+    for (const delta of deltas) {
+      fullContent += delta;
+      if (onChunk) onChunk(delta, fullContent);
     }
+  }
+  // A final event without a trailing newline is still complete.
+  for (const delta of parseSseChunk(buffer + '\n').deltas) {
+    fullContent += delta;
+    if (onChunk) onChunk(delta, fullContent);
   }
 
   // Keep only the natural-language reply in the conversation history.

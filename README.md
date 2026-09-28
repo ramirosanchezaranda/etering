@@ -15,7 +15,7 @@ eterIng is a voice-first web app that gives you natural phrases to echo, a frien
 
 ### 1. Requirements
 
-- Node.js **18+** (20+ recommended)
+- Node.js **22+**
 - A [Groq API key](https://console.groq.com/keys) (free tier is enough) **or** a local OpenAI-compatible server such as [LM Studio](https://lmstudio.ai/) or [Ollama](https://ollama.com/) with an OpenAI-compatible endpoint
 
 ### 2. Install
@@ -178,7 +178,13 @@ The LLM always returns a strict v1.0 JSON contract (see `src/prompts.js`). The f
 npm test
 ```
 
-Runs the Node-native test suite (no extra dependency). Covers the LLM contract normalizers/validators, the voice session state machine and the API proxy (origin check, rate limit, model allow-list, local-provider guard).
+Runs the Node-native test suite (no extra dependency). Covers the LLM contract normalizers/validators, the voice session state machine, the SSE stream parser, the streak calculation, the Lessons normalizers and the API proxy (origin check, rate limit, model allow-list, local-provider guard, image and audio limits).
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the tests and the production build on every pull request and on pushes to `main`.
+
+## 21-day challenge
+
+A day counts when you finish a voice session with at least 3 turns or 5 minutes. The grid shows your current run of consecutive days; missing a day resets it, and after 21 days in a row the challenge is completed and a new run starts. Days are local calendar dates, so practicing twice in one day counts once.
 
 ## Privacy
 

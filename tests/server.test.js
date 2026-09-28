@@ -201,10 +201,34 @@ test('chat: no key anywhere → 401', async () => {
   assert.equal(res.statusCode, 401);
 });
 
-test('stt: rejects oversized audio before calling upstream', async () => {
+test('stt: validates raw audio size and forwards the declared type', async () => {
   process.env.GROQ_API_KEY = 'server-key';
-  const res = mockRes();
-  const audio = 'A'.repeat(getConfig().maxAudioBase64 + 1);
-  await handleStt({ method: 'POST', headers: {}, body: { audio, mimeType: 'audio/webm' } }, res);
-  assert.equal(res.statusCode, 413);
+  const big = mockRes();
+  await handleStt({ method: 'POST', headers: {}, body: Buffer.alloc(getConfig().maxAudioBytes + 1) }, big);
+  assert.equal(big.statusCode, 413);
+
+  const tiny = mockRes();
+  await handleStt({ method: 'POST', headers: {}, body: Buffer.alloc(10) }, tiny);
+  assert.equal(tiny.statusCode, 400);
+
+  const legacy = mockRes();
+  await handleStt({ method: 'POST', headers: {}, body: { audio: 'A'.repeat(5000) } }, legacy);
+  assert.equal(legacy.statusCode, 400, 'base64 JSON bodies are no longer accepted');
+
+  const realFetch = globalThis.fetch;
+  let sent;
+  globalThis.fetch = async (_url, init) => {
+    sent = init.body.get('file');
+    return new Response(JSON.stringify({ text: 'hello' }), { status: 200 });
+  };
+  try {
+    const ok = mockRes();
+    await handleStt({ method: 'POST', headers: { 'x-audio-type': 'audio/mp4' }, body: Buffer.alloc(2000), ip: '1.1.1.1' }, ok);
+    assert.equal(ok.statusCode, 200);
+    assert.deepEqual(ok.body, { text: 'hello' });
+    assert.equal(sent.type, 'audio/mp4');
+    assert.equal(sent.name, 'audio.mp4');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

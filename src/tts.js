@@ -61,20 +61,25 @@ export function speak(text, rate = 0.9) {
   if (!clean) return Promise.resolve();
 
   return new Promise((resolve) => {
+    // Some engines never fire onend (e.g. Chrome on long utterances), which
+    // would leave the turn loop waiting forever. Resolve after a generous
+    // estimate of the speaking time instead.
+    const maxMs = 4000 + (clean.length * 90) / Math.max(0.5, rate);
+    const guard = setTimeout(() => finish(), maxMs);
+    const finish = () => {
+      clearTimeout(guard);
+      currentUtterance = null;
+      resolve();
+    };
+
     currentUtterance = new SpeechSynthesisUtterance(clean);
     currentUtterance.voice = preferredVoice;
     currentUtterance.lang = 'en-US';
     currentUtterance.rate = rate;
     currentUtterance.pitch = 1;
 
-    currentUtterance.onend = () => {
-      currentUtterance = null;
-      resolve();
-    };
-    currentUtterance.onerror = () => {
-      currentUtterance = null;
-      resolve();
-    };
+    currentUtterance.onend = finish;
+    currentUtterance.onerror = finish;
 
     synth.speak(currentUtterance);
   });
