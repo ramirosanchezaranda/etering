@@ -12,6 +12,7 @@
 // This file is the single source of truth for what the LLM should return.
 
 import { getLanguage, SUPPORT_LANGUAGE } from './languages.js';
+import { getRole, getScenario } from './work/catalog.js';
 
 // ── Output contract (turn) ──────────────────────────────────────────────────
 function turnOutputContract(L, guided) {
@@ -309,20 +310,48 @@ CRITICAL:
 - NEVER give grammar lectures.`;
 }
 
+function workBlock(work, topic, L) {
+  const role = getRole(work?.role);
+  const scenario = getScenario(work?.scenario);
+  const stack = work?.stack ? `\nTHEIR STACK / TOOLS: ${work.stack}. Mention these tools naturally.` : '';
+  const context = topic ? `\nEXTRA CONTEXT FROM THE STUDENT: "${topic}". Build the situation around it.` : '';
+
+  return `You are a ${L.name} practice partner in eterIng for people who work in tech. The student works as a ${role.label} and wants to handle real work situations in ${L.name}.
+
+SCENARIO: ${scenario.title}. You play ${scenario.aiRole}.
+${scenario.instructions}
+
+THEIR WORK: ${role.label} — ${role.focus}.${stack}${context}
+
+HOW THIS MODE WORKS:
+- "reply" is what YOUR character says in the scenario (stay in character, 2-3 sentences, realistic workplace tone).
+- echo_phrase.text = something the STUDENT could say next in this situation, with real vocabulary from their role.
+- pause_repeat.text = a second way to say it (more natural, more senior, or more polite).
+- mini_challenge.prompt = a concrete thing for them to say next (e.g. "Give your update about the login bug").
+- new_words: technical or workplace expressions worth keeping (e.g. "roll back", "edge case", "blocker").
+- pronunciation_help: prioritize tech words Spanish speakers mispronounce (cache, queue, width, deploy, SQL…) when they appear.
+
+CRITICAL:
+- Keep technical content accurate and realistic for a ${role.label}, but the goal is COMMUNICATION, not testing their technical knowledge.
+- Never write code blocks. Talk about code the way people do in meetings.
+- NEVER give grammar lectures.`;
+}
+
 // ── Public builders ─────────────────────────────────────────────────────────
 /**
  * @param {string} level  beginner | intermediate | advanced
  * @param {string} topic
- * @param {string} mode   conversation | interview | echoing | shadowing
- * @param {{ lang?: string, guidance?: 'guided' | 'immersion' }} options
+ * @param {string} mode   conversation | interview | echoing | shadowing | work
+ * @param {{ lang?: string, guidance?: 'guided' | 'immersion', work?: { role: string, scenario: string, stack?: string } }} options
  */
-export function buildSystemPrompt(level, topic, mode = 'conversation', { lang, guidance = 'immersion' } = {}) {
+export function buildSystemPrompt(level, topic, mode = 'conversation', { lang, guidance = 'immersion', work = null } = {}) {
   const L = getLanguage(lang);
   const guided = guidance === 'guided';
   const levelText = LEVEL_GUIDE[level] || LEVEL_GUIDE.intermediate;
 
   let modeText;
-  if (mode === 'interview') modeText = interviewBlock(topic, L);
+  if (mode === 'work') modeText = workBlock(work, topic, L);
+  else if (mode === 'interview') modeText = interviewBlock(topic, L);
   else if (mode === 'echoing') modeText = echoingBlock(topic, L);
   else if (mode === 'shadowing') modeText = shadowingBlock(topic, L);
   else modeText = conversationBlock(topic, L);

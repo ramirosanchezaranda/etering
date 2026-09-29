@@ -85,6 +85,18 @@ Japanese phrases always come with a **romaji** reading, and the pronunciation co
 | **Echo Drills** | Intensive repetition. Every turn floods you with three topic-specific phrases to shadow. |
 | **Shadowing** | The AI plays the main phrase twice (reference + slower replay) so you can speak *along with* it, copying rhythm and melody in real time. |
 
+## Tech tab — language for tech jobs
+
+For developers, data people and ops engineers who need the language at work. Pick your **role** (Frontend, Backend, Full-stack, Data Analyst, Data Science / ML, Data Engineer, DevOps / SRE, QA, Mobile) and optionally your **stack**; both are remembered.
+
+| Tool | What it does |
+| --- | --- |
+| **Speak** | Voice sessions in work scenarios: **daily stand-up**, **tech interview**, **code review**, **explain to non-tech**, **incident / on-call**, **sprint planning** and **pair programming**. The tutor stays in character (team lead, interviewer, reviewer, PM, incident commander…) and every turn gives you a phrase you could say next, with vocabulary from your role. Add optional context ("we're migrating to Next.js") to shape the situation. Uses the selected language and "Tutor speaks" setting, and counts toward your streak like any session. |
+| **Write** | Paste a Slack message, stand-up update, PR description, commit message, bug report or stakeholder email — in English, Spanish or a mix — and get the version a native colleague would write, the main changes explained in Spanish, and reusable phrases you can save to Review. |
+| **Say it right** | Tech words Spanish speakers often mispronounce (cache, queue, width, SQL, Kubernetes, Azure…), with a Spanish-style respelling, IPA and the usual mistake; your role's terms come first. Listen and save the tricky ones to Review. (English only.) |
+
+Roles, scenarios and terms live in `src/work/catalog.js`, so adding a scenario or a role is a data change.
+
 ## Lessons tab
 
 Quick tools for real-life vocabulary, outside a voice session:
@@ -177,6 +189,7 @@ npm start
 │  ├─ prompts.js           ← Pedagogical prompts + strict v1.0 JSON contract
 │  ├─ languages.js         ← Target languages (voice, traps, reading) + guidance
 │  ├─ welcome.js           ← Instant English welcome messages
+│  ├─ work/                ← Tech tab: roles, scenarios, terms, writing coach
 │  ├─ core/
 │  │   ├─ session-machine.js  ← Voice session state machine
 │  │   └─ turn-orchestrator.js

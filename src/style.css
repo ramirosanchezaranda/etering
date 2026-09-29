@@ -1834,3 +1834,106 @@ body {
   letter-spacing: 0.01em;
   margin-top: 2px;
 }
+
+/* ── Tech tab (work practice) ────────────────────── */
+.work-head { margin-bottom: 14px; }
+.work-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  margin-bottom: 7px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.work-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.work-role {
+  padding: 6px 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.work-role:hover { border-color: var(--accent); }
+.work-role.active,
+.lesson-chip.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.work-scenarios {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.work-scenario {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 12px;
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.work-scenario:hover {
+  border-color: var(--accent);
+  background: var(--surface-3);
+}
+.work-scenario-icon { font-size: 1.2rem; }
+.work-scenario-title { font-weight: 700; font-size: 0.9rem; }
+.work-scenario-desc { font-size: 0.78rem; color: var(--text-2); line-height: 1.4; }
+
+.work-wtypes { margin: 0 0 6px; }
+.work-wtype-hint { font-size: 0.8rem; color: var(--text-dim); margin-bottom: 8px; }
+.work-draft {
+  width: 100%;
+  padding: 11px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+}
+.work-draft:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.work-improved {
+  white-space: pre-wrap;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border-left: 3px solid var(--accent);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  word-break: break-word;
+}
+.work-improved-actions { justify-content: flex-start; margin-bottom: 8px; }
+.work-changes { padding-left: 18px; font-size: 0.86rem; line-height: 1.5; }
+.work-changes li { margin-bottom: 8px; }
+.work-before { color: var(--text-dim); text-decoration: line-through; }
+.work-after { font-weight: 600; }
+.work-say {
+  margin-left: 6px;
+  font-weight: 500;
+  color: var(--accent);
+}

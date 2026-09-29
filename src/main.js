@@ -15,6 +15,8 @@ import { renderAssistantMessage } from './ui/messages.js';
 import { renderSummary as renderSummaryView } from './ui/summary.js';
 import { initLessons } from './ui/lessons.js';
 import { initReview } from './ui/review.js';
+import { initWork } from './ui/work.js';
+import { getRole, getScenario } from './work/catalog.js';
 import { extractPartialReply } from './domain/stream.js';
 import { englishWelcome } from './welcome.js';
 import { SESSION_KICKOFF } from './prompts.js';
@@ -59,7 +61,8 @@ let isProcessing = false;
 let audioReady = false;
 let autoTTS = true;
 let ttsSpeed = 0.9;
-let currentMode = 'conversation';
+let currentMode = 'conversation'; // mode selected on the Practice tab
+let sessionMode = 'conversation'; // mode of the running session (may be 'work')
 let useWebSpeech = false;   // true = browser STT, false = Groq Whisper
 let webSpeechPromise = null; // holds the Promise from startWebSpeech()
 let hasServerKey = false;    // true when the backend has its own Groq key configured
@@ -80,6 +83,7 @@ const MAX_RECORDING_MS = 60_000;
 let recordingLimitTimer = null;
 
 let review = null; // Review tab controller (spaced repetition)
+let workTab = null; // Tech tab controller
 let targetLang = 'en';            // language being learned
 let currentGuidance = 'immersion'; // guidance used by the running session
 const targetLangSelect = document.getElementById('target-lang');
@@ -105,6 +109,11 @@ const MODE_LABELS = {
     echo: 'Echo this',
     pause: 'Now from memory',
     challenge: 'One more',
+  },
+  work: {
+    echo: 'You could say',
+    pause: 'Another way to say it',
+    challenge: 'Your turn',
   },
   shadowing: {
     echo: 'Shadow this (speak along)',
@@ -385,10 +394,12 @@ async function init() {
       if (active) active.classList.remove('hidden');
 
       // Lessons render wider content than the setup form.
-      document.querySelector('.setup-card')?.classList.toggle('wide', tab === 'lessons');
+      document.querySelector('.setup-card')?.classList.toggle('wide', tab === 'lessons' || tab === 'tech');
 
       if (tab === 'review') {
         await review?.refresh();
+      } else if (tab === 'tech') {
+        workTab?.refresh();
       } else if (tab === 'history') {
         await renderHistory(document.getElementById('history-list'));
       } else if (tab === 'challenge') {
@@ -407,6 +418,19 @@ async function init() {
   });
   review.updateBadge();
 
+  workTab = initWork(document.getElementById('setup-tab-tech'), {
+    speak: (text) => speak(text, Math.max(0.5, ttsSpeed - 0.1)),
+    getLevel: () => levelSelect.value,
+    getLang: () => targetLang,
+    onWordSaved: () => review?.updateBadge(),
+    startScenario: ({ role, scenario, stack, context }) => handleStart({
+      mode: 'work',
+      topic: context,
+      work: { role, scenario, stack },
+      title: `${getScenario(scenario).title} · ${getRole(role).label}${context ? ` — ${context}` : ''}`,
+    }),
+  });
+
   initLessons(document.getElementById('setup-tab-lessons'), {
     speak: (text) => speak(text, Math.max(0.5, ttsSpeed - 0.1)),
     getLevel: () => levelSelect.value,
@@ -415,7 +439,7 @@ async function init() {
     onWordSaved: () => review?.updateBadge(),
   });
 
-  btnStart.addEventListener('click', handleStart);
+  btnStart.addEventListener('click', () => handleStart());
   btnEndSession.addEventListener('click', handleEndSession);
   btnSend.addEventListener('click', handleSendText);
   btnNewSession.addEventListener('click', () => {
@@ -477,7 +501,11 @@ async function init() {
 }
 
 // ── Start session ────────────────────────────────────
-async function handleStart() {
+/**
+ * Start a voice session. Without options it uses the Practice tab; the Tech
+ * tab passes { mode: 'work', work, topic, title }.
+ */
+async function handleStart(options = {}) {
   const prov = settingsProvider.value || await getSetting('provider') || 'groq';
 
   // Check for API key (only for Groq). Accept either a user-provided key
@@ -492,8 +520,10 @@ async function handleStart() {
   }
 
   const level = levelSelect.value;
-  const topic = topicInput.value.trim();
-  const mode = currentMode;
+  const topic = options.topic ?? topicInput.value.trim();
+  const mode = options.mode || currentMode;
+  const work = options.work || null;
+  sessionMode = mode;
 
   sessionMachine.force('setup');
   if (sessionMachine.can('start_session')) {
@@ -541,21 +571,21 @@ async function handleStart() {
   currentGuidance = guidance;
   setSpeechLanguage(lang, getLanguage(lang).locale, { autoDetect: guidance === 'guided' });
 
-  initChat(level, topic, mode, { lang, guidance });
-  startSession(level, topic, { mode, lang, guidance });
+  initChat(level, topic, mode, { lang, guidance, work });
+  startSession(level, options.title || topic, { mode, lang, guidance, work });
   messagesEl.innerHTML = '';
 
   showScreen(chatScreen);
 
-  if (lang === 'en' && guidance === 'immersion') {
+  if (lang === 'en' && guidance === 'immersion' && mode !== 'work') {
     const welcome = englishWelcome(mode, topic);
     addAssistantMessage(welcome);
     if (autoTTS && welcome.reply) speak(welcome.reply, ttsSpeed);
     return;
   }
 
-  // Other languages / Spanish-first: let the tutor open the session in the
-  // right language and style.
+  // Other languages, Spanish-first and work scenarios: let the tutor open the
+  // session in the right language, style and character.
   ensureTurnInputReady('system');
   if (sessionMachine.can('text_submit')) sessionMachine.transition('text_submit', { kickoff: true });
   await processUserInput(SESSION_KICKOFF, { inputSource: 'system', hidden: true });
@@ -769,7 +799,7 @@ async function processUserInput(text, meta = {}) {
 
         // In shadowing mode, play the echo phrase twice: once as reference,
         // then at slightly slower pace so the student can shadow along.
-        if (currentMode === 'shadowing') {
+        if (sessionMode === 'shadowing') {
           const shadowText = uiData?.echo_phrase?.phrase || uiData?.echo_phrase?.text || '';
           if (shadowText) {
             await new Promise(r => setTimeout(r, 400));
@@ -970,7 +1000,7 @@ function updateLastUserMessage(text) {
 }
 
 function addAssistantMessage(parsed) {
-  const labels = MODE_LABELS[currentMode] || MODE_LABELS.conversation;
+  const labels = MODE_LABELS[sessionMode] || MODE_LABELS.conversation;
   const el = renderAssistantMessage(messagesEl, parsed, labels);
   scrollToBottom();
   return el;

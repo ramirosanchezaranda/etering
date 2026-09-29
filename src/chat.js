@@ -54,9 +54,9 @@ function getHeaders() {
 let sessionLang = 'en';
 
 /** Initialize a new conversation */
-export function initChat(level, topic, mode = 'conversation', { lang = 'en', guidance = 'immersion' } = {}) {
+export function initChat(level, topic, mode = 'conversation', { lang = 'en', guidance = 'immersion', work = null } = {}) {
   sessionLang = lang;
-  systemPrompt = buildSystemPrompt(level, topic, mode, { lang, guidance });
+  systemPrompt = buildSystemPrompt(level, topic, mode, { lang, guidance, work });
   conversationHistory = [
     { role: 'system', content: systemPrompt },
   ];
