@@ -174,9 +174,15 @@ export async function getExercisesBySession(sessionId) {
   return getByIndex('exercises', 'sessionId', sessionId);
 }
 
+/** Vocabulary key: English words keep their bare key (older data); others are prefixed. */
+export function vocabularyKey(word, lang = 'en') {
+  const base = word.trim().toLowerCase();
+  return lang === 'en' ? base : `${lang}:${base}`;
+}
+
 /** Add or update vocabulary word */
-export async function upsertWord(word, context, translation) {
-  const key = word.trim().toLowerCase();
+export async function upsertWord(word, context, translation, { lang = 'en', reading = '' } = {}) {
+  const key = vocabularyKey(word, lang);
   const existing = await get('vocabulary', key);
   if (existing) {
     existing.timesReviewed += 1;
@@ -184,11 +190,14 @@ export async function upsertWord(word, context, translation) {
     if (existing.contexts.length > 5) existing.contexts.shift();
     if (!existing.translation && translation) existing.translation = translation;
     if (!existing.context && context) existing.context = context;
+    if (!existing.reading && reading) existing.reading = reading;
     return put('vocabulary', existing);
   }
   return put('vocabulary', {
     word: key,
     term: word.trim(),
+    lang,
+    reading,
     context,
     translation,
     timesReviewed: 1,

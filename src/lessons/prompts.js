@@ -15,7 +15,15 @@ function levelHint(level) {
 
 const JSON_ONLY = 'Respond with ONLY one valid JSON object. No markdown, no code fences, no text outside the JSON.';
 
-export function buildTinyLessonMessages({ situation, level, target = 'English', support = 'Spanish' }) {
+/** Extra JSON field + rule for languages shown with a romanized reading (Japanese). */
+function readingField(reading) {
+  return reading ? `, "reading": "${reading} reading"` : '';
+}
+function readingRule(reading, target) {
+  return reading ? `\n- Every item with ${target} text must include its ${reading} "reading".` : '';
+}
+
+export function buildTinyLessonMessages({ situation, level, target = 'English', support = 'Spanish', reading = null }) {
   return [
     {
       role: 'system',
@@ -30,10 +38,10 @@ Return this JSON:
 {
   "title": "short ${target} title for the situation",
   "vocabulary": [
-    { "term": "${target} word or short expression", "translation_es": "${support} translation", "note_es": "optional short usage note in ${support}" }
+    { "term": "${target} word or short expression", "translation_es": "${support} translation", "note_es": "optional short usage note in ${support}"${readingField(reading)} }
   ],
   "phrases": [
-    { "text": "ready-to-use ${target} sentence for this situation", "translation_es": "${support} translation" }
+    { "text": "ready-to-use ${target} sentence for this situation", "translation_es": "${support} translation"${readingField(reading)} }
   ],
   "tips": [
     { "tip_es": "short grammar or cultural tip in ${support}, quoting the ${target} words it refers to", "example": "${target} example" }
@@ -43,12 +51,12 @@ Return this JSON:
 Rules:
 - 8 to 10 vocabulary items, 5 to 7 phrases, 2 to 3 tips.
 - Everything must be specific to the situation, not generic.
-- Phrases must sound like what a native speaker would actually say.`,
+- Phrases must sound like what a native speaker would actually say.${readingRule(reading, target)}`,
     },
   ];
 }
 
-export function buildSlangHangMessages({ setting, level, target = 'English', support = 'Spanish' }) {
+export function buildSlangHangMessages({ setting, level, target = 'English', support = 'Spanish', reading = null }) {
   const scene = setting
     ? `Scene: ${setting}.`
     : 'Pick a realistic everyday scene yourself (friends catching up, coworkers on a break, roommates, etc.).';
@@ -71,7 +79,7 @@ Return this JSON:
     {
       "speaker": "one of the two names",
       "text": "the message in ${target}",
-      "translation_es": "natural ${support} translation",
+      "translation_es": "natural ${support} translation"${readingField(reading)},
       "slang": [
         { "expression": "slang or idiom EXACTLY as written in text", "meaning_es": "what it means, in ${support}", "register": "casual | very informal | regional" }
       ]
@@ -83,12 +91,12 @@ Rules:
 - A real back-and-forth dialogue: 10 to 12 messages, alternating speakers, each reacting to the previous one.
 - Use 6 to 10 different slang expressions or idioms in total, spread across the conversation. Some messages may have none.
 - Every "expression" must appear word-for-word inside that message's "text".
-- Nothing offensive or vulgar.`,
+- Nothing offensive or vulgar.${readingRule(reading, target)}`,
     },
   ];
 }
 
-export function buildWordCamMessages({ imageDataUrl, level, target = 'English', support = 'Spanish' }) {
+export function buildWordCamMessages({ imageDataUrl, level, target = 'English', support = 'Spanish', reading = null }) {
   return [
     {
       role: 'system',
@@ -108,16 +116,16 @@ Return this JSON:
   "objects": [
     {
       "name": "${target} name of the object",
-      "translation_es": "${support} name",
-      "words": [ { "term": "related ${target} word (part, action or adjective)", "translation_es": "${support}" } ],
-      "phrases": [ { "text": "natural ${target} sentence using the object", "translation_es": "${support}" } ]
+      "translation_es": "${support} name"${readingField(reading)},
+      "words": [ { "term": "related ${target} word (part, action or adjective)", "translation_es": "${support}"${readingField(reading)} } ],
+      "phrases": [ { "text": "natural ${target} sentence using the object", "translation_es": "${support}"${readingField(reading)} } ]
     }
   ]
 }
 
 Rules:
 - Only objects that are clearly visible. If the photo has no recognizable objects, return "objects": [].
-- 3 to 4 words and 2 phrases per object.`,
+- 3 to 4 words and 2 phrases per object.${readingRule(reading, target)}`,
         },
         { type: 'image_url', image_url: { url: imageDataUrl } },
       ],

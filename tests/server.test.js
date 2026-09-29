@@ -217,8 +217,10 @@ test('stt: validates raw audio size and forwards the declared type', async () =>
 
   const realFetch = globalThis.fetch;
   let sent;
+  let sentLanguage;
   globalThis.fetch = async (_url, init) => {
     sent = init.body.get('file');
+    sentLanguage = init.body.get('language');
     return new Response(JSON.stringify({ text: 'hello' }), { status: 200 });
   };
   try {
@@ -228,6 +230,12 @@ test('stt: validates raw audio size and forwards the declared type', async () =>
     assert.deepEqual(ok.body, { text: 'hello' });
     assert.equal(sent.type, 'audio/mp4');
     assert.equal(sent.name, 'audio.mp4');
+    assert.equal(sentLanguage, null, 'no language header → auto-detect');
+
+    await handleStt({ method: 'POST', headers: { 'x-stt-language': 'ja' }, body: Buffer.alloc(2000), ip: '1.1.1.2' }, mockRes());
+    assert.equal(sentLanguage, 'ja');
+    await handleStt({ method: 'POST', headers: { 'x-stt-language': 'xx' }, body: Buffer.alloc(2000), ip: '1.1.1.3' }, mockRes());
+    assert.equal(sentLanguage, null, 'unknown languages are ignored');
   } finally {
     globalThis.fetch = realFetch;
   }

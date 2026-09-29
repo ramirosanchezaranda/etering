@@ -62,6 +62,20 @@ That starts the Express proxy (port `3001`) and the Vite dev server (port `5173`
 
 ---
 
+## Languages
+
+Pick the language to learn on the Practice tab: **English**, **French** or **Japanese**. Explanations and translations are always in Spanish.
+
+**Tutor speaks** controls how much Spanish the tutor uses:
+
+| Option | Behaviour |
+| --- | --- |
+| **Spanish first** | The tutor talks to you in Spanish and hands you phrases in the target language — *Se dice "I learn English"*. As you start answering in the target language, it gradually switches to it (and goes back to more Spanish if you get lost). Quoted phrases are read with a native voice and the rest with a Spanish voice; speech recognition auto-detects whether you answered in Spanish or the target language. |
+| **Only the language** | Full immersion: replies in the target language with Spanish subtitles. |
+| **Auto** | Spanish first for Beginner, immersion for Intermediate and Advanced. |
+
+Japanese phrases always come with a **romaji** reading, and the pronunciation coach focuses on the sounds each language is hard at for Spanish speakers (TH and V/B in English; nasal vowels and the French R; long vowels, っ and pitch accent in Japanese). Lessons, the Review deck and saved vocabulary are kept per language. Adding a language means adding one entry to `src/languages.js`.
+
 ## Practice modes
 
 | Mode | What it's for |
@@ -161,6 +175,8 @@ npm start
 │  ├─ session.js           ← Session data model + timer
 │  ├─ db.js                ← IndexedDB persistence
 │  ├─ prompts.js           ← Pedagogical prompts + strict v1.0 JSON contract
+│  ├─ languages.js         ← Target languages (voice, traps, reading) + guidance
+│  ├─ welcome.js           ← Instant English welcome messages
 │  ├─ core/
 │  │   ├─ session-machine.js  ← Voice session state machine
 │  │   └─ turn-orchestrator.js

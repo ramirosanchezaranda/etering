@@ -14,8 +14,12 @@ function speakButton(textToSay, title = 'Listen') {
   return `<button type="button" class="speak-btn-inline" data-speak="${escapeAttr(textToSay)}" title="${escapeAttr(title)}">${SPEAKER_ICON}</button>`;
 }
 
-function saveButton(term, translation, context) {
-  return `<button type="button" class="lesson-save" data-save="${escapeAttr(term)}" data-translation="${escapeAttr(translation)}" data-context="${escapeAttr(context)}" title="Save to your vocabulary">+ Save</button>`;
+function saveButton(term, translation, context, reading = '') {
+  return `<button type="button" class="lesson-save" data-save="${escapeAttr(term)}" data-translation="${escapeAttr(translation)}" data-context="${escapeAttr(context)}" data-reading="${escapeAttr(reading)}" title="Save to your vocabulary">+ Save</button>`;
+}
+
+function readingLine(reading) {
+  return reading ? `<span class="phrase-reading">${escapeHtml(reading)}</span>` : '';
 }
 
 function loading(label) {
@@ -31,11 +35,12 @@ function wordRow(w, context = '') {
     <li class="lesson-row">
       <div class="lesson-row-main">
         <span class="lesson-term">${escapeHtml(w.term)}</span>
+        ${readingLine(w.reading)}
         ${w.translation_es ? `<span class="lesson-tr">${escapeHtml(w.translation_es)}</span>` : ''}
         ${w.note_es ? `<span class="lesson-note">${escapeHtml(w.note_es)}</span>` : ''}
       </div>
       ${speakButton(w.term)}
-      ${saveButton(w.term, w.translation_es, context)}
+      ${saveButton(w.term, w.translation_es, context, w.reading)}
     </li>`;
 }
 
@@ -44,6 +49,7 @@ function phraseRow(p) {
     <li class="lesson-row">
       <div class="lesson-row-main">
         <span class="lesson-phrase">${escapeHtml(p.text)}</span>
+        ${readingLine(p.reading)}
         ${p.translation_es ? `<span class="lesson-tr">${escapeHtml(p.translation_es)}</span>` : ''}
       </div>
       ${speakButton(p.text)}
@@ -79,7 +85,7 @@ function renderSlangMessage(m, i, speakers) {
   return `
     <div class="slang-msg ${side}" data-msg="${i}">
       <div class="slang-speaker">${escapeHtml(m.speaker)}</div>
-      <div class="slang-bubble">${body}</div>
+      <div class="slang-bubble">${body}${m.reading ? `<div class="phrase-reading">${escapeHtml(m.reading)}</div>` : ''}</div>
       <div class="slang-actions">
         ${speakButton(m.text)}
         ${m.translation_es ? `<button type="button" class="lesson-link" data-translate="${i}">Translate</button>` : ''}
@@ -124,10 +130,11 @@ function renderWordCam(result, selected) {
       <div class="lesson-row">
         <div class="lesson-row-main">
           <span class="lesson-title">${escapeHtml(obj.name)}</span>
+          ${readingLine(obj.reading)}
           ${obj.translation_es ? `<span class="lesson-tr">${escapeHtml(obj.translation_es)}</span>` : ''}
         </div>
         ${speakButton(obj.name)}
-        ${saveButton(obj.name, obj.translation_es, result.scene)}
+        ${saveButton(obj.name, obj.translation_es, result.scene, obj.reading)}
       </div>
       ${obj.words.length ? `
         <span class="section-label">Related words</span>
@@ -142,9 +149,9 @@ function renderWordCam(result, selected) {
 
 /**
  * @param {HTMLElement} root  the Lessons tab container
- * @param {{ speak: (text: string) => void, getLevel: () => string, getVisionModel: () => string, onWordSaved?: () => void }} deps
+ * @param {{ speak: (text: string) => void, getLevel: () => string, getVisionModel: () => string, getLang?: () => string, onWordSaved?: () => void }} deps
  */
-export function initLessons(root, { speak, getLevel, getVisionModel, onWordSaved = () => {} }) {
+export function initLessons(root, { speak, getLevel, getVisionModel, getLang = () => 'en', onWordSaved = () => {} }) {
   if (!root) return;
 
   const $ = (sel) => root.querySelector(sel);
@@ -172,14 +179,14 @@ export function initLessons(root, { speak, getLevel, getVisionModel, onWordSaved
       return;
     }
     run(tiny.btn, tiny.out, 'Preparing your lesson...', async () => {
-      const lesson = await generateTinyLesson({ situation, level: getLevel() });
+      const lesson = await generateTinyLesson({ situation, level: getLevel(), lang: getLang() });
       tiny.out.innerHTML = renderTinyLesson(lesson, situation);
     });
   }
 
   function generateSlang() {
     run(slang.btn, slang.out, 'Writing a conversation...', async () => {
-      const convo = await generateSlangHang({ setting: slang.input.value.trim(), level: getLevel() });
+      const convo = await generateSlangHang({ setting: slang.input.value.trim(), level: getLevel(), lang: getLang() });
       slang.state = { convo, shown: 1 };
       slang.out.innerHTML = renderSlangHang(slang.state);
     });
@@ -191,7 +198,7 @@ export function initLessons(root, { speak, getLevel, getVisionModel, onWordSaved
       return;
     }
     run(cam.btn, cam.out, 'Looking at your photo...', async () => {
-      cam.result = await analyzePhoto({ imageDataUrl: cam.dataUrl, level: getLevel(), visionModel: getVisionModel() });
+      cam.result = await analyzePhoto({ imageDataUrl: cam.dataUrl, level: getLevel(), visionModel: getVisionModel(), lang: getLang() });
       cam.out.innerHTML = renderWordCam(cam.result, 0);
     });
   }
@@ -243,7 +250,10 @@ export function initLessons(root, { speak, getLevel, getVisionModel, onWordSaved
 
     if (el.dataset.save !== undefined) {
       try {
-        await upsertWord(el.dataset.save, el.dataset.context || '', el.dataset.translation || '');
+        await upsertWord(el.dataset.save, el.dataset.context || '', el.dataset.translation || '', {
+          lang: getLang(),
+          reading: el.dataset.reading || '',
+        });
         el.textContent = 'Saved ✓';
         el.disabled = true;
         onWordSaved();

@@ -71,10 +71,21 @@ export function releaseAudio() {
 }
 
 let apiKey = '';
+let sttLanguage = 'en';   // ISO code sent to Whisper; '' = auto-detect
+let speechLocale = 'en-US'; // Web Speech API recognition locale
 
 /** Set API key for STT requests */
 export function setAudioApiKey(key) {
   apiKey = key;
+}
+
+/**
+ * Configure recognition for the target language. With `autoDetect` (guided
+ * mode, where the student may answer in Spanish) Whisper detects the language.
+ */
+export function setSpeechLanguage(code, locale, { autoDetect = false } = {}) {
+  sttLanguage = autoDetect ? '' : code;
+  speechLocale = locale;
 }
 
 /** Send audio to backend for STT (raw bytes, not base64) */
@@ -84,6 +95,7 @@ export async function transcribe(audioData) {
     'X-Audio-Type': audioData.mimeType || 'audio/webm',
   };
   if (apiKey) headers['X-Api-Key'] = apiKey;
+  if (sttLanguage) headers['X-Stt-Language'] = sttLanguage;
 
   const res = await fetch('/api/stt', {
     method: 'POST',
@@ -126,7 +138,7 @@ export function startWebSpeech() {
     let resolved = false;
 
     recognition = new SpeechRecognitionAPI();
-    recognition.lang = 'en-US';
+    recognition.lang = speechLocale;
     recognition.interimResults = false;
     recognition.continuous = true;
     recognition.maxAlternatives = 1;

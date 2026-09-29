@@ -113,7 +113,7 @@
       <div id="setup-screen" class="screen active">
         <div class="setup-card">
           <h2>Welcome to eterIng</h2>
-          <p class="subtitle">Practice English by listening, repeating, and absorbing — not studying grammar.</p>
+          <p class="subtitle" id="setup-subtitle">Practice English by listening, repeating, and absorbing — not studying grammar.</p>
 
           <div class="setup-nav" id="setup-nav">
             <button type="button" data-tab="practice" class="active">Practice</button>
@@ -216,6 +216,25 @@
             </div>
           </div>
 
+          <div class="setup-row">
+            <div class="setup-field">
+              <label for="target-lang">Language</label>
+              <select id="target-lang">
+                <option value="en">🇺🇸 English</option>
+                <option value="fr">🇫🇷 Français</option>
+                <option value="ja">🇯🇵 日本語</option>
+              </select>
+            </div>
+            <div class="setup-field">
+              <label for="guidance">Tutor speaks</label>
+              <select id="guidance">
+                <option value="auto">Auto</option>
+                <option value="guided">Spanish first</option>
+                <option value="immersion">Only the language</option>
+              </select>
+            </div>
+          </div>
+          <p class="setup-note" id="guidance-note"></p>
           <div class="setup-field">
             <label for="user-level">Your level</label>
             <select id="user-level">
@@ -246,7 +265,7 @@
           <div id="recording-indicator" class="recording-indicator hidden">
             <span class="pulse"></span> Listening...
           </div>
-          <input id="text-input" type="text" placeholder="Or type in English..." />
+          <input id="text-input" type="text" placeholder="Type here…" />
           <button id="btn-send" class="btn-send" title="Send">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
               <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>

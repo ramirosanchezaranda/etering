@@ -18,13 +18,14 @@ function word(raw) {
     term,
     translation_es: text(raw.translation_es || raw.translation),
     note_es: text(raw.note_es || raw.note),
+    reading: text(raw.reading),
   };
 }
 
 function phrase(raw) {
   const t = text(typeof raw === 'string' ? raw : raw?.text);
   if (!t) return null;
-  return { text: t, translation_es: text(raw?.translation_es || raw?.translation) };
+  return { text: t, translation_es: text(raw?.translation_es || raw?.translation), reading: text(raw?.reading) };
 }
 
 export function normalizeTinyLesson(raw) {
@@ -62,6 +63,7 @@ export function normalizeSlangHang(raw) {
       speaker: text(m.speaker) || '?',
       text: t,
       translation_es: text(m.translation_es || m.translation),
+      reading: text(m.reading),
       slang: list(m.slang, slangItem(t), 4),
     };
   }, 16);
@@ -93,6 +95,7 @@ export function normalizeWordCam(raw) {
       return {
         name,
         translation_es: text(o.translation_es || o.translation),
+        reading: text(o.reading),
         words: list(o.words, word, 6),
         phrases: list(o.phrases, phrase, 4),
       };

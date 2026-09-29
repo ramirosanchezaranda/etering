@@ -34,9 +34,9 @@ function displayTerm(w) {
 /**
  * @param {HTMLElement} root
  * @param {HTMLElement|null} badgeEl  shows the number of cards due on the tab
- * @param {{ speak: (text: string) => void, onPracticeDay: () => Promise<void> }} deps
+ * @param {{ speak: (text: string) => void, onPracticeDay: () => Promise<void>, getLang?: () => string }} deps
  */
-export function initReview(root, badgeEl, { speak, onPracticeDay }) {
+export function initReview(root, badgeEl, { speak, onPracticeDay, getLang = () => 'en' }) {
   let words = [];
   let session = null; // { queue, index, revealed, reviewed, requeued:Set, countedDay }
 
@@ -49,7 +49,9 @@ export function initReview(root, badgeEl, { speak, onPracticeDay }) {
 
   async function load() {
     try {
-      words = await getVocabulary();
+      const lang = getLang();
+      // Older entries have no language: they were all English.
+      words = (await getVocabulary()).filter(w => (w.lang || 'en') === lang);
     } catch (err) {
       console.warn('review: could not read vocabulary', err);
       words = [];
@@ -106,6 +108,7 @@ export function initReview(root, badgeEl, { speak, onPracticeDay }) {
           ${escapeHtml(term)}
           <button type="button" class="speak-btn-inline review-speak" data-speak="${escapeAttr(term)}" title="Listen">${SPEAKER_ICON}</button>
         </div>
+        ${card.reading ? `<div class="phrase-reading">${escapeHtml(card.reading)}</div>` : ''}
         ${revealed ? `
           <div class="review-answer">
             <div class="review-translation">${escapeHtml(card.translation || '—')}</div>

@@ -1,6 +1,6 @@
 // ── Chat / LLM module ────────────────────────────────
 
-import { buildSystemPrompt, buildSummaryPrompt } from './prompts.js';
+import { buildSystemPrompt, buildSummaryPrompt, SESSION_KICKOFF } from './prompts.js';
 import {
   extractFirstJsonObject,
   normalizeTurnOutput,
@@ -51,9 +51,12 @@ function getHeaders() {
   return h;
 }
 
+let sessionLang = 'en';
+
 /** Initialize a new conversation */
-export function initChat(level, topic, mode = 'conversation') {
-  systemPrompt = buildSystemPrompt(level, topic, mode);
+export function initChat(level, topic, mode = 'conversation', { lang = 'en', guidance = 'immersion' } = {}) {
+  sessionLang = lang;
+  systemPrompt = buildSystemPrompt(level, topic, mode, { lang, guidance });
   conversationHistory = [
     { role: 'system', content: systemPrompt },
   ];
@@ -164,7 +167,7 @@ export function parseResponse(rawText) {
 
 /** Get conversation history (for summary) */
 export function getHistory() {
-  return conversationHistory.filter(m => m.role !== 'system');
+  return conversationHistory.filter(m => m.role !== 'system' && m.content !== SESSION_KICKOFF);
 }
 
 /** Current provider/model, for features that pick their own model (e.g. vision). */
@@ -228,9 +231,9 @@ export async function generateSummary() {
     messages: [
       {
         role: 'system',
-        content: 'You are an English teaching assistant that analyzes conversations and produces structured JSON summaries.',
+        content: 'You are a language teaching assistant that analyzes practice conversations and produces structured JSON summaries.',
       },
-      { role: 'user', content: buildSummaryPrompt(history) },
+      { role: 'user', content: buildSummaryPrompt(history, sessionLang) },
     ],
     temperature: 0.3,
     maxTokens: 1800,

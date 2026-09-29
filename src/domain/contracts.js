@@ -69,6 +69,8 @@ function normalizePracticePhrase(value, fallbackText = '') {
   return {
     text,
     translation_es: asText(value.translation_es || value.translation || value.meaning_es),
+    // Romanized reading (e.g. romaji for Japanese); empty for other languages.
+    reading: asText(value.reading),
     chunks: normalizeChunks(value.chunks, text),
     deliveryTip: asText(value.deliveryTip || value.tip, 'Match rhythm and intonation naturally.'),
   };
@@ -194,6 +196,7 @@ function normalizeWords(words) {
         term,
         meaning_es: asText(w.meaning_es || w.meaning || w.definition),
         example: asText(w.example || w.context),
+        reading: asText(w.reading),
         object_anchor: asText(w.object_anchor),
       };
     })
@@ -267,6 +270,7 @@ function normalizeVocabulary(item) {
     term,
     meaning_es: asText(item.meaning_es || item.meaning || item.definition),
     context: asText(item.context || item.example),
+    reading: asText(item.reading),
     object_anchor: asText(item.object_anchor),
   };
 }

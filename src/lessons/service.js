@@ -1,6 +1,7 @@
 // ── Lessons service — calls the LLM and returns normalized data ────────────
 
 import { requestJson, getChatConfig } from '../chat.js';
+import { getLanguage } from '../languages.js';
 import { buildTinyLessonMessages, buildSlangHangMessages, buildWordCamMessages } from './prompts.js';
 import {
   normalizeTinyLesson,
@@ -10,9 +11,14 @@ import {
   normalizeWordCam,
 } from '../domain/lessons-contracts.js';
 
-export async function generateTinyLesson({ situation, level }) {
+function languageParams(lang) {
+  const L = getLanguage(lang);
+  return { target: L.name, reading: L.reading };
+}
+
+export async function generateTinyLesson({ situation, level, lang }) {
   const raw = await requestJson({
-    messages: buildTinyLessonMessages({ situation, level }),
+    messages: buildTinyLessonMessages({ situation, level, ...languageParams(lang) }),
     temperature: 0.5,
     maxTokens: 1800,
   });
@@ -25,11 +31,11 @@ export async function generateTinyLesson({ situation, level }) {
  * Generate a slang conversation. Models sometimes return a single line with
  * one idiom instead of a dialogue, so retry once before giving up.
  */
-export async function generateSlangHang({ setting, level }) {
+export async function generateSlangHang({ setting, level, lang }) {
   let best = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     const raw = await requestJson({
-      messages: buildSlangHangMessages({ setting, level }),
+      messages: buildSlangHangMessages({ setting, level, ...languageParams(lang) }),
       temperature: 0.9,
       maxTokens: 2048,
     });
@@ -45,10 +51,10 @@ export async function generateSlangHang({ setting, level }) {
  * Describe the objects in a photo. With the shared/cloud provider we switch
  * to the server's vision model; with a local provider we use the user's model.
  */
-export async function analyzePhoto({ imageDataUrl, level, visionModel }) {
+export async function analyzePhoto({ imageDataUrl, level, visionModel, lang }) {
   const { provider, model } = getChatConfig();
   const raw = await requestJson({
-    messages: buildWordCamMessages({ imageDataUrl, level }),
+    messages: buildWordCamMessages({ imageDataUrl, level, ...languageParams(lang) }),
     model: provider === 'local' ? model : visionModel,
     temperature: 0.3,
     maxTokens: 1800,

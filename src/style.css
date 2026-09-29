@@ -1811,3 +1811,26 @@ body {
 }
 .review-keys { font-size: 0.72rem; color: var(--text-dim); }
 @media (hover: none) { .review-keys { display: none; } }
+
+/* ── Language / guidance selectors ───────────────── */
+.setup-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.setup-row .setup-field { margin-bottom: 8px; }
+.setup-note {
+  font-size: 0.8rem;
+  color: var(--text-2);
+  line-height: 1.45;
+  margin-bottom: 16px;
+}
+.setup-note:empty { display: none; }
+
+/* Romanized reading under target-language phrases (e.g. romaji) */
+.phrase-reading {
+  font-size: 0.8rem;
+  color: var(--text-2);
+  letter-spacing: 0.01em;
+  margin-top: 2px;
+}

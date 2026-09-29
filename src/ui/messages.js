@@ -45,6 +45,7 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
       <div class="echo-block">
         <span class="section-label" style="color:var(--accent)">${escapeHtml(labels.echo)}</span>
         <div class="echo-main">"${escapeHtml(phraseText)}"</div>
+        ${ep.reading ? `<div class="phrase-reading">${escapeHtml(ep.reading)}</div>` : ''}
         ${translationEs ? `<div class="phrase-translation">${escapeHtml(translationEs)}</div>` : ''}
         ${chunksText ? `<div class="echo-chunks">${escapeHtml(chunksText)}</div>` : ''}
         ${tipText ? `<div class="echo-tip">${escapeHtml(tipText)}</div>` : ''}
@@ -67,6 +68,7 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
         <div class="pause-block">
           <span class="section-label" style="color:var(--challenge-color)">${escapeHtml(labels.pause)}</span>
           <div class="pause-main">"${escapeHtml(pauseText)}"</div>
+          ${parsed.pause_repeat_reading ? `<div class="phrase-reading">${escapeHtml(parsed.pause_repeat_reading)}</div>` : ''}
           ${pauseTranslationEs ? `<div class="phrase-translation">${escapeHtml(pauseTranslationEs)}</div>` : ''}
           <button class="speak-btn" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(pauseText)}">
             <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
