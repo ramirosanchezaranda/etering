@@ -40,7 +40,7 @@ export async function renderChallenge(gridEl, summaryEl) {
     }
     if (progress.completedRuns > 0) lines.push(`🏆 Challenge completed ${progress.completedRuns}×.`);
     lines.push(`Best streak: ${streak.best} · Days practiced: ${streak.total}`);
-    lines.push(`A day counts after a session with 3+ turns or 5+ minutes.`);
+    lines.push(`A day counts after a session with 3+ turns or 5+ minutes, or after reviewing 5+ words.`);
     summaryEl.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
   }
 }

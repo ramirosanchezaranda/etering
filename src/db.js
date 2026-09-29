@@ -176,20 +176,41 @@ export async function getExercisesBySession(sessionId) {
 
 /** Add or update vocabulary word */
 export async function upsertWord(word, context, translation) {
-  const existing = await get('vocabulary', word.toLowerCase());
+  const key = word.trim().toLowerCase();
+  const existing = await get('vocabulary', key);
   if (existing) {
     existing.timesReviewed += 1;
-    existing.contexts.push(context);
+    if (context) existing.contexts.push(context);
     if (existing.contexts.length > 5) existing.contexts.shift();
+    if (!existing.translation && translation) existing.translation = translation;
+    if (!existing.context && context) existing.context = context;
     return put('vocabulary', existing);
   }
   return put('vocabulary', {
-    word: word.toLowerCase(),
+    word: key,
+    term: word.trim(),
     context,
     translation,
     timesReviewed: 1,
-    contexts: [context],
+    contexts: context ? [context] : [],
     dateAdded: new Date().toISOString(),
+  });
+}
+
+/** Store the spaced-repetition state of a word (see domain/srs.js). */
+export async function saveWordSrs(key, srs) {
+  const existing = await get('vocabulary', key);
+  if (!existing) return null;
+  return put('vocabulary', { ...existing, srs });
+}
+
+export async function deleteWord(key) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('vocabulary', 'readwrite');
+    const req = tx.objectStore('vocabulary').delete(key);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
   });
 }
 

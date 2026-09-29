@@ -1384,7 +1384,7 @@ body {
 /* ── Setup tabs / nav ─────────────────────────────── */
 .setup-nav {
   display: flex;
-  gap: 6px;
+  gap: 2px;
   margin-bottom: 16px;
   background: var(--surface-2);
   padding: 4px;
@@ -1392,11 +1392,13 @@ body {
   border: 1px solid var(--border);
 }
 .setup-nav button {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   background: transparent;
   border: none;
-  padding: 8px 12px;
-  font-size: 13px;
+  padding: 8px 4px;
+  font-size: 12.5px;
+  white-space: nowrap;
   font-weight: 500;
   color: var(--text-dim);
   border-radius: var(--radius-xs);
@@ -1695,3 +1697,117 @@ body {
   color: var(--accent);
   background: var(--accent-soft);
 }
+
+/* ── Review tab (spaced repetition) ──────────────── */
+.tab-badge {
+  display: inline-block;
+  min-width: 17px;
+  padding: 0 5px;
+  margin-left: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+
+.review-empty {
+  text-align: center;
+  padding: 12px 0 4px;
+}
+.review-empty p { margin-bottom: 8px; }
+.review-empty-icon { font-size: 2rem; margin-bottom: 8px; }
+
+.review-progress {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.review-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+.review-meta {
+  margin: 8px 0 12px;
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  text-align: center;
+}
+.review-new { color: var(--accent); font-weight: 600; }
+
+.review-card {
+  padding: 28px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  text-align: center;
+  animation: fade-in 0.2s ease;
+}
+.review-term {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  word-break: break-word;
+}
+.review-speak { width: 30px; height: 30px; }
+.review-answer {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--border-strong);
+}
+.review-translation { font-size: 1.1rem; font-weight: 600; color: var(--accent); }
+.review-context {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 0.88rem;
+  font-style: italic;
+  color: var(--text-2);
+}
+
+.review-grades {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 14px;
+}
+.review-grade {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.review-grade small { font-size: 0.72rem; font-weight: 500; color: var(--text-dim); }
+.review-grade.again:hover { border-color: var(--error); color: var(--error); }
+.review-grade.hard:hover { border-color: var(--challenge-color); color: var(--challenge-color); }
+.review-grade.good:hover { border-color: var(--success); color: var(--success); }
+.review-grade.easy:hover { border-color: var(--accent); color: var(--accent); }
+
+.review-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+}
+.review-keys { font-size: 0.72rem; color: var(--text-dim); }
+@media (hover: none) { .review-keys { display: none; } }

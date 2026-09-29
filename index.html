@@ -118,6 +118,7 @@
           <div class="setup-nav" id="setup-nav">
             <button type="button" data-tab="practice" class="active">Practice</button>
             <button type="button" data-tab="lessons">Lessons</button>
+            <button type="button" data-tab="review">Review <span id="review-badge" class="tab-badge hidden"></span></button>
             <button type="button" data-tab="history">History</button>
             <button type="button" data-tab="challenge">21-Day</button>
           </div>
@@ -165,6 +166,10 @@
               <button id="btn-cam" type="button" class="btn-primary">Choose a photo</button>
               <div id="cam-output" class="lesson-output" aria-live="polite"></div>
             </div>
+          </div>
+
+          <div id="setup-tab-review" class="setup-tab hidden">
+            <div id="review-root" class="review-root"></div>
           </div>
 
           <div id="setup-tab-history" class="setup-tab hidden">

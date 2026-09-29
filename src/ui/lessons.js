@@ -142,9 +142,9 @@ function renderWordCam(result, selected) {
 
 /**
  * @param {HTMLElement} root  the Lessons tab container
- * @param {{ speak: (text: string) => void, getLevel: () => string, getVisionModel: () => string }} deps
+ * @param {{ speak: (text: string) => void, getLevel: () => string, getVisionModel: () => string, onWordSaved?: () => void }} deps
  */
-export function initLessons(root, { speak, getLevel, getVisionModel }) {
+export function initLessons(root, { speak, getLevel, getVisionModel, onWordSaved = () => {} }) {
   if (!root) return;
 
   const $ = (sel) => root.querySelector(sel);
@@ -246,6 +246,7 @@ export function initLessons(root, { speak, getLevel, getVisionModel }) {
         await upsertWord(el.dataset.save, el.dataset.context || '', el.dataset.translation || '');
         el.textContent = 'Saved ✓';
         el.disabled = true;
+        onWordSaved();
       } catch (err) {
         console.error('[lessons] save failed', err);
         el.textContent = 'Error';

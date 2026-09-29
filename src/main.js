@@ -14,6 +14,7 @@ import { renderChallenge } from './ui/challenge.js';
 import { renderAssistantMessage } from './ui/messages.js';
 import { renderSummary as renderSummaryView } from './ui/summary.js';
 import { initLessons } from './ui/lessons.js';
+import { initReview } from './ui/review.js';
 import { extractPartialReply } from './domain/stream.js';
 
 // ── DOM Elements ─────────────────────────────────────
@@ -74,6 +75,8 @@ let aiSpeakingMs = 0;         // ms the assistant TTS spoke in last turn
 // so push-to-talk stops by itself after a minute.
 const MAX_RECORDING_MS = 60_000;
 let recordingLimitTimer = null;
+
+let review = null; // Review tab controller (spaced repetition)
 
 const sessionMachine = createSessionMachine();
 const turnOrchestrator = createTurnOrchestrator({ machine: sessionMachine, sendMessage, parseResponse });
@@ -336,7 +339,9 @@ async function init() {
       // Lessons render wider content than the setup form.
       document.querySelector('.setup-card')?.classList.toggle('wide', tab === 'lessons');
 
-      if (tab === 'history') {
+      if (tab === 'review') {
+        await review?.refresh();
+      } else if (tab === 'history') {
         await renderHistory(document.getElementById('history-list'));
       } else if (tab === 'challenge') {
         await renderChallenge(
@@ -347,10 +352,17 @@ async function init() {
     });
   }
 
+  review = initReview(document.getElementById('review-root'), document.getElementById('review-badge'), {
+    speak: (text) => speak(text, Math.max(0.5, ttsSpeed - 0.1)),
+    onPracticeDay: () => recordPracticeDay(toDateKey(), { type: 'review' }),
+  });
+  review.updateBadge();
+
   initLessons(document.getElementById('setup-tab-lessons'), {
     speak: (text) => speak(text, Math.max(0.5, ttsSpeed - 0.1)),
     getLevel: () => levelSelect.value,
     getVisionModel: () => visionModel,
+    onWordSaved: () => review?.updateBadge(),
   });
 
   btnStart.addEventListener('click', handleStart);
@@ -923,6 +935,8 @@ async function handleEndSession() {
         await upsertWord(term, w.context || w.example || '', w.meaning_es || w.meaning || w.definition || '');
       }
     }
+
+    review?.updateBadge();
 
     turnOrchestrator.markPersistDone({
       sessionId: sessionData.id,

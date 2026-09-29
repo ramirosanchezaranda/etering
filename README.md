@@ -83,6 +83,11 @@ Quick tools for real-life vocabulary, outside a voice session:
 
 Every word and phrase can be played with TTS, and words can be saved to your vocabulary (IndexedDB).
 
+## Review (spaced repetition)
+
+Words you save in Lessons, and the new words from each session summary, go into your vocabulary. The **Review** tab turns them into flashcards: you hear the word, try to recall it, check the translation and example, and grade yourself (Again / Hard / Good / Easy). A simplified SM-2 schedule decides when each word comes back — forgotten words return in 10 minutes, known ones after 1, 3, 8… days. Each review session has up to 20 cards (at most 10 new). The tab badge shows how many are due; keyboard: Space to reveal, 1–4 to grade.
+
+
 ## Keyboard shortcuts
 
 - **Space (hold)** — push-to-talk (only when the chat input is not focused)
@@ -184,7 +189,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the tests and the production bu
 
 ## 21-day challenge
 
-A day counts when you finish a voice session with at least 3 turns or 5 minutes. The grid shows your current run of consecutive days; missing a day resets it, and after 21 days in a row the challenge is completed and a new run starts. Days are local calendar dates, so practicing twice in one day counts once.
+A day counts when you finish a voice session with at least 3 turns or 5 minutes, or review at least 5 words. The grid shows your current run of consecutive days; missing a day resets it, and after 21 days in a row the challenge is completed and a new run starts. Days are local calendar dates, so practicing twice in one day counts once.
 
 ## Privacy
 
