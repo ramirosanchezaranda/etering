@@ -479,7 +479,9 @@ async function init() {
   });
 
   lessonsTab = initLessons(document.getElementById('setup-tab-lessons'), {
-    speak: (text) => speak(text, Math.max(0.5, ttsSpeed - 0.1)),
+    // `slow` is used by Dictation's "Slower" button.
+    speak: (text, slow = false) => speak(text, Math.max(0.5, ttsSpeed - (slow ? 0.35 : 0.1))),
+    stop: stopTTS,
     getLevel: () => levelSelect.value,
     getVisionModel: () => visionModel,
     getLang: () => targetLang,

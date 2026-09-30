@@ -132,3 +132,64 @@ Rules:
     },
   ];
 }
+
+export function buildDictationMessages({ topic, level, target = 'English', support = 'Spanish', reading = null }) {
+  return [
+    {
+      role: 'system',
+      content: `You create dictation exercises for ${support} speakers learning ${target}. ${JSON_ONLY}`,
+    },
+    {
+      role: 'user',
+      content: `Write 5 sentences for a ${target} dictation${topic ? ` about "${topic}"` : ' about everyday life'}.
+Student level: ${levelHint(level)}.
+
+Return this JSON:
+{
+  "sentences": [
+    { "text": "a natural ${target} sentence", "translation_es": "${support} translation"${readingField(reading)} }
+  ]
+}
+
+Rules:
+- Exactly 5 sentences, from easier to harder; each one can be understood on its own.
+- Beginners: 4-8 words. Intermediate: 8-14 words. Advanced: 12-20 words.
+- Include sounds and spellings that are hard to hear for ${support} speakers (contractions, silent letters, linked words).
+- No names or numbers that are hard to spell.${readingRule(reading, target)}`,
+    },
+  ];
+}
+
+export function buildStoryMessages({ topic, level, target = 'English', support = 'Spanish', reading = null }) {
+  return [
+    {
+      role: 'system',
+      content: `You write short graded stories for ${support} speakers learning ${target}: engaging, natural and strictly at the student's level. ${JSON_ONLY}`,
+    },
+    {
+      role: 'user',
+      content: `Write a short graded story in ${target}${topic ? ` about "${topic}"` : ''}.
+Student level: ${levelHint(level)}.
+
+Return this JSON:
+{
+  "title": "${target} title",
+  "title_es": "${support} title",
+  "sentences": [
+    { "text": "one ${target} sentence of the story", "translation_es": "${support} translation"${readingField(reading)} }
+  ],
+  "words": [
+    { "term": "useful ${target} word or expression from the story", "translation_es": "${support}"${readingField(reading)} }
+  ],
+  "questions": [
+    { "question": "comprehension question in ${target}", "options": ["option A", "option B", "option C"], "answer": 0, "explanation_es": "why, in ${support}" }
+  ]
+}
+
+Rules:
+- Beginners: 8-10 short sentences. Intermediate: 10-14. Advanced: 12-16. A real mini story with a small twist or ending.
+- 5 useful words, 3 multiple-choice questions with 3 options each; "answer" is the index (0-2) of the correct option.
+- Questions must be answerable from the story only.${readingRule(reading, target)}`,
+    },
+  ];
+}

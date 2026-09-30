@@ -108,6 +108,8 @@ Quick tools for real-life vocabulary, outside a voice session:
 | **Tiny Lesson** | Describe a situation ("reservar mesa para cuatro", "perdí el pasaporte") and get vocabulary, ready-to-use phrases and grammar/culture tips for it. |
 | **Slang Hang** | A realistic conversation between two native speakers, revealed one message at a time. Tap a highlighted expression to see what it means; translate any message. Replies that come back as a single line are retried automatically. |
 | **Word Cam** | Take or pick a photo; the vision model names the objects in it and gives related words and example phrases. Photos are downscaled to 1024 px JPEG in the browser before upload. |
+| **Dictation** | Five sentences at your level (optional topic) read aloud — replay or slow them down, type what you hear and get each word checked (spelling and accents count; Japanese can be typed in romaji). At the end, save the words you missed to Review. |
+| **Story** | A short graded story: tap any sentence to hear it or play the whole story with the current sentence highlighted, show the Spanish translation, save key words and answer three comprehension questions. |
 
 Every word and phrase can be played with TTS, and words can be saved to your vocabulary (IndexedDB).
 

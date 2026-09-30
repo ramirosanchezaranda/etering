@@ -1424,11 +1424,13 @@ body {
 
 .lesson-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 14px;
 }
 .lesson-tools button {
-  flex: 1;
+  flex: 1 1 auto;
+  white-space: nowrap;
   padding: 8px 6px;
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -2232,3 +2234,42 @@ body {
   text-align: center;
 }
 .week-axis .today { color: var(--text); font-weight: 600; }
+
+/* ── Dictation and Story (Lessons) ───────────────── */
+.dict-meta { font-size: 0.8rem; color: var(--text-dim); margin-bottom: 8px; }
+.dict-play { justify-content: flex-start; margin: 0 0 10px; }
+.dict-answer { margin-bottom: 4px; }
+.dict-summary .practice-score { margin-bottom: 8px; }
+.story-actions { justify-content: flex-start; margin: 4px 0 12px; }
+.story-text { font-size: 1rem; line-height: 1.75; }
+.story-sentence {
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background 0.15s ease;
+}
+.story-sentence:hover,
+.story-sentence:focus-visible { background: var(--accent-soft); outline: none; }
+.story-sentence.speaking { background: var(--accent-soft); box-shadow: 0 2px 0 var(--accent); }
+.story-reading { display: block; }
+.story-tr { display: block; font-size: 0.82rem; color: var(--text-2); font-style: italic; margin-bottom: 6px; }
+.story-tr.hidden { display: none; }
+.story-q { margin-bottom: 14px; }
+.story-q-text { font-weight: 600; font-size: 0.9rem; margin-bottom: 6px; }
+.story-options { display: flex; flex-direction: column; gap: 6px; }
+.story-option {
+  text-align: left;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.story-option:hover:not(:disabled) { border-color: var(--accent); }
+.story-option.correct { border-color: var(--success); background: var(--success-soft); }
+.story-option.wrong { border-color: var(--error); background: var(--error-soft); }
+.story-option:disabled { cursor: default; }
+.story-feedback { font-size: 0.84rem; margin-top: 6px; color: var(--text-2); }
+.story-feedback:empty { display: none; }

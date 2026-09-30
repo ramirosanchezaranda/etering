@@ -137,6 +137,8 @@
               <button type="button" data-tool="tiny" class="active">Tiny Lesson</button>
               <button type="button" data-tool="slang">Slang Hang</button>
               <button type="button" data-tool="cam">Word Cam</button>
+              <button type="button" data-tool="dictation">Dictation</button>
+              <button type="button" data-tool="story">Story</button>
             </div>
 
             <div class="lesson-panel" data-panel="tiny">
@@ -164,6 +166,26 @@
               </div>
               <button id="btn-slang" type="button" class="btn-primary">Start conversation</button>
               <div id="slang-output" class="lesson-output" aria-live="polite"></div>
+            </div>
+
+            <div class="lesson-panel hidden" data-panel="dictation">
+              <p class="lesson-hint">Listen to five sentences and type what you hear. Replay as many times as you need; spelling counts.</p>
+              <div class="setup-field">
+                <label for="dict-topic">Topic (optional)</label>
+                <input id="dict-topic" type="text" placeholder="e.g. travel, work, food" />
+              </div>
+              <button id="btn-dict" type="button" class="btn-primary">Start dictation</button>
+              <div id="dict-output" class="lesson-output" aria-live="polite"></div>
+            </div>
+
+            <div class="lesson-panel hidden" data-panel="story">
+              <p class="lesson-hint">A short story at your level. Tap any sentence to hear it, show the translation if you need it, then answer three questions.</p>
+              <div class="setup-field">
+                <label for="story-topic">Topic (optional)</label>
+                <input id="story-topic" type="text" placeholder="e.g. a lost cat, a job interview, Tokyo" />
+              </div>
+              <button id="btn-story" type="button" class="btn-primary">Write a story</button>
+              <div id="story-output" class="lesson-output" aria-live="polite"></div>
             </div>
 
             <div class="lesson-panel hidden" data-panel="cam">

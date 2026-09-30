@@ -7,6 +7,7 @@ import { generateTinyLesson, generateSlangHang, analyzePhoto } from '../lessons/
 import { fileToJpegDataUrl } from '../lessons/image.js';
 import { segmentSlang } from '../domain/lessons-contracts.js';
 import { upsertWord, saveLesson, getSavedLessons, deleteSavedLesson } from '../db.js';
+import { initDictation, initStory } from './listening.js';
 
 const SPEAKER_ICON = '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>';
 
@@ -167,7 +168,7 @@ function renderWordCam(result, selected) {
  * @param {HTMLElement} root  the Lessons tab container
  * @param {{ speak: (text: string) => void, getLevel: () => string, getVisionModel: () => string, getLang?: () => string, onWordSaved?: () => void }} deps
  */
-export function initLessons(root, { speak, getLevel, getVisionModel, getLang = () => 'en', onWordSaved = () => {} }) {
+export function initLessons(root, { speak, stop = () => {}, getLevel, getVisionModel, getLang = () => 'en', onWordSaved = () => {} }) {
   if (!root) return { refresh() {} };
 
   const $ = (sel) => root.querySelector(sel);
@@ -182,6 +183,9 @@ export function initLessons(root, { speak, getLevel, getVisionModel, getLang = (
     tiny.saved.innerHTML = renderSavedList(tiny.list);
   }
   refreshSaved();
+
+  initDictation(root.querySelector('[data-panel="dictation"]'), { speak, getLevel, getLang, onWordSaved });
+  initStory(root.querySelector('[data-panel="story"]'), { speak, stop, getLevel, getLang });
   const slang = { input: $('#slang-setting'), btn: $('#btn-slang'), out: $('#slang-output'), state: null };
   const cam = { file: $('#cam-file'), preview: $('#cam-preview'), btn: $('#btn-cam'), out: $('#cam-output'), dataUrl: '', result: null };
 
