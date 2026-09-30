@@ -222,6 +222,10 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the tests and the production bu
 
 A day counts when you finish a voice session with at least 3 turns or 5 minutes, or review at least 5 words. The grid shows your current run of consecutive days; missing a day resets it, and after 21 days in a row the challenge is completed and a new run starts. Days are local calendar dates, so practicing twice in one day counts once.
 
+## Install as an app (PWA) and offline use
+
+eterIng is installable (Add to Home Screen on mobile, the install icon in desktop browsers). A service worker (`public/sw.js`) caches the app shell and build assets, so the app opens without internet: **Review**, **History**, the **21-Day** grid, the tech terms list and **Tiny Lessons saved with "Save for offline"** keep working. Anything that needs the model (sessions, new lessons, Slang Hang, Word Cam, the writing coach) needs a connection; an offline banner says so. API calls are never cached. Bump `VERSION` in `sw.js` when changing files in `public/`.
+
 ## Backup
 
 Everything lives in the browser, so the **History** tab has **Export backup** (a JSON file with sessions, vocabulary and review state, streak and settings) and **Import backup** (merges into this browser; records with the same id are replaced). The API key is never exported.

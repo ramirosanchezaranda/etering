@@ -2057,3 +2057,37 @@ body {
 .backup-import input { display: none; }
 .backup-status { margin-top: 8px; font-size: 0.82rem; color: var(--text-2); }
 .backup-status:empty { display: none; }
+
+/* ── Offline banner ──────────────────────────────── */
+.offline-banner {
+  margin: 0 auto 10px;
+  max-width: 560px;
+  width: calc(100% - 32px);
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+/* ── Saved Tiny Lessons ──────────────────────────── */
+.tiny-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tiny-saved:empty { display: none; }
+.tiny-saved { margin-top: 18px; }
+.saved-chip { display: inline-flex; align-items: center; }
+.saved-remove {
+  margin-left: -4px;
+  padding: 0 6px;
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.saved-remove:hover { color: var(--error); }

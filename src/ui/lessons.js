@@ -6,7 +6,7 @@ import { escapeHtml, escapeAttr } from './messages.js';
 import { generateTinyLesson, generateSlangHang, analyzePhoto } from '../lessons/service.js';
 import { fileToJpegDataUrl } from '../lessons/image.js';
 import { segmentSlang } from '../domain/lessons-contracts.js';
-import { upsertWord } from '../db.js';
+import { upsertWord, saveLesson, getSavedLessons, deleteSavedLesson } from '../db.js';
 
 const SPEAKER_ICON = '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>';
 
@@ -58,9 +58,12 @@ function phraseRow(p) {
 
 // ── Tiny Lesson ──────────────────────────────────────
 
-function renderTinyLesson(lesson, situation) {
+function renderTinyLesson(lesson, situation, { saved = false } = {}) {
   return `
-    ${lesson.title ? `<h3 class="lesson-title">${escapeHtml(lesson.title)}</h3>` : ''}
+    <div class="tiny-head">
+      ${lesson.title ? `<h3 class="lesson-title">${escapeHtml(lesson.title)}</h3>` : '<span></span>'}
+      <button type="button" class="lesson-save" data-save-lesson ${saved ? 'disabled' : ''}>${saved ? 'Saved offline ✓' : '⬇ Save for offline'}</button>
+    </div>
     ${lesson.vocabulary.length ? `
       <span class="section-label">Vocabulary</span>
       <ul class="lesson-list">${lesson.vocabulary.map(w => wordRow(w, situation)).join('')}</ul>` : ''}
@@ -72,6 +75,19 @@ function renderTinyLesson(lesson, situation) {
       <ul class="lesson-tips">${lesson.tips.map(t => `
         <li>${escapeHtml(t.tip_es)}${t.example ? `<div class="lesson-example">${escapeHtml(t.example)} ${speakButton(t.example)}</div>` : ''}</li>`).join('')}
       </ul>` : ''}`;
+}
+
+function renderSavedList(lessons) {
+  if (!lessons.length) return '';
+  return `
+    <span class="section-label">Saved for offline</span>
+    <div class="lesson-chips">
+      ${lessons.map(l => `
+        <span class="saved-chip">
+          <button type="button" class="lesson-chip" data-open-lesson="${escapeAttr(l.id)}">${escapeHtml(l.lesson.title || l.situation)}</button>
+          <button type="button" class="saved-remove" data-delete-lesson="${escapeAttr(l.id)}" title="Remove" aria-label="Remove saved lesson">×</button>
+        </span>`).join('')}
+    </div>`;
 }
 
 // ── Slang Hang ───────────────────────────────────────
@@ -152,10 +168,20 @@ function renderWordCam(result, selected) {
  * @param {{ speak: (text: string) => void, getLevel: () => string, getVisionModel: () => string, getLang?: () => string, onWordSaved?: () => void }} deps
  */
 export function initLessons(root, { speak, getLevel, getVisionModel, getLang = () => 'en', onWordSaved = () => {} }) {
-  if (!root) return;
+  if (!root) return { refresh() {} };
 
   const $ = (sel) => root.querySelector(sel);
-  const tiny = { input: $('#tiny-situation'), btn: $('#btn-tiny'), out: $('#tiny-output') };
+  const tiny = { input: $('#tiny-situation'), btn: $('#btn-tiny'), out: $('#tiny-output'), saved: $('#tiny-saved'), current: null, list: [] };
+
+  async function refreshSaved() {
+    try {
+      tiny.list = (await getSavedLessons()).filter(l => l.lang === getLang());
+    } catch {
+      tiny.list = [];
+    }
+    tiny.saved.innerHTML = renderSavedList(tiny.list);
+  }
+  refreshSaved();
   const slang = { input: $('#slang-setting'), btn: $('#btn-slang'), out: $('#slang-output'), state: null };
   const cam = { file: $('#cam-file'), preview: $('#cam-preview'), btn: $('#btn-cam'), out: $('#cam-output'), dataUrl: '', result: null };
 
@@ -180,6 +206,7 @@ export function initLessons(root, { speak, getLevel, getVisionModel, getLang = (
     }
     run(tiny.btn, tiny.out, 'Preparing your lesson...', async () => {
       const lesson = await generateTinyLesson({ situation, level: getLevel(), lang: getLang() });
+      tiny.current = { id: `${getLang()}:${situation.toLowerCase()}`, lang: getLang(), situation, lesson };
       tiny.out.innerHTML = renderTinyLesson(lesson, situation);
     });
   }
@@ -233,6 +260,29 @@ export function initLessons(root, { speak, getLevel, getVisionModel, getLang = (
     if (el.dataset.tool) {
       root.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b === el));
       root.querySelectorAll('.lesson-panel').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== el.dataset.tool));
+      return;
+    }
+
+    // Saved-for-offline Tiny Lessons
+    if (el.dataset.saveLesson !== undefined && tiny.current) {
+      await saveLesson(tiny.current).catch(err => console.error('[lessons] save lesson failed', err));
+      el.textContent = 'Saved offline ✓';
+      el.disabled = true;
+      refreshSaved();
+      return;
+    }
+    if (el.dataset.openLesson) {
+      const item = tiny.list.find(l => l.id === el.dataset.openLesson);
+      if (item) {
+        tiny.current = item;
+        tiny.out.innerHTML = renderTinyLesson(item.lesson, item.situation, { saved: true });
+        tiny.out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return;
+    }
+    if (el.dataset.deleteLesson) {
+      await deleteSavedLesson(el.dataset.deleteLesson).catch(() => {});
+      refreshSaved();
       return;
     }
 
@@ -302,4 +352,9 @@ export function initLessons(root, { speak, getLevel, getVisionModel, getLang = (
       cam.out.innerHTML = renderWordCam(cam.result, Number(el.dataset.object));
     }
   });
+
+  return {
+    /** Re-read saved lessons (they are per language). */
+    refresh: refreshSaved,
+  };
 }

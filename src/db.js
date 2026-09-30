@@ -1,6 +1,6 @@
 // ── IndexedDB persistence layer ──────────────────────
 const DB_NAME = 'eterIng';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let dbInstance = null;
 
@@ -44,6 +44,12 @@ function open() {
         exercises.createIndex('sessionId', 'sessionId');
         exercises.createIndex('type', 'type');
         exercises.createIndex('date', 'date');
+      }
+
+      // Tiny Lessons saved for offline use (v3)
+      if (!db.objectStoreNames.contains('saved_lessons')) {
+        const saved = db.createObjectStore('saved_lessons', { keyPath: 'id' });
+        saved.createIndex('savedAt', 'savedAt');
       }
 
       // 21-day challenge day tracking
@@ -286,11 +292,32 @@ export async function getSetting(key) {
   return result?.value ?? null;
 }
 
+// ── Saved lessons (offline) ──────────────────────────
+
+export async function saveLesson(lesson) {
+  return put('saved_lessons', { ...lesson, savedAt: new Date().toISOString() });
+}
+
+export async function getSavedLessons() {
+  const all = await getAll('saved_lessons');
+  return all.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+}
+
+export async function deleteSavedLesson(id) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('saved_lessons', 'readwrite');
+    const req = tx.objectStore('saved_lessons').delete(id);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
 // ── Backup (export / import) ─────────────────────────
 
-const BACKUP_STORES = ['sessions', 'vocabulary', 'errors', 'exercises', 'challenge_days', 'settings'];
+const BACKUP_STORES = ['sessions', 'vocabulary', 'errors', 'exercises', 'challenge_days', 'saved_lessons', 'settings'];
 // Key each record must carry (null = auto-increment store, key optional).
-const BACKUP_KEYS = { sessions: null, vocabulary: 'word', errors: null, exercises: 'id', challenge_days: 'id', settings: 'key' };
+const BACKUP_KEYS = { sessions: null, vocabulary: 'word', errors: null, exercises: 'id', challenge_days: 'id', saved_lessons: 'id', settings: 'key' };
 // Secrets never leave the device (the encryption key is per device anyway).
 const PRIVATE_SETTINGS = new Set(['groq_api_key']);
 

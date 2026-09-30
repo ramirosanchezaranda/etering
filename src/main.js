@@ -87,6 +87,7 @@ let recordingLimitTimer = null;
 
 let review = null; // Review tab controller (spaced repetition)
 let workTab = null; // Tech tab controller
+let lessonsTab = null; // Lessons tab controller
 let targetLang = 'en';            // language being learned
 let currentGuidance = 'immersion'; // guidance used by the running session
 const targetLangSelect = document.getElementById('target-lang');
@@ -442,6 +443,8 @@ async function init() {
         await review?.refresh();
       } else if (tab === 'tech') {
         workTab?.refresh();
+      } else if (tab === 'lessons') {
+        lessonsTab?.refresh();
       } else if (tab === 'history') {
         await renderHistory(document.getElementById('history-list'));
       } else if (tab === 'challenge') {
@@ -473,7 +476,7 @@ async function init() {
     }),
   });
 
-  initLessons(document.getElementById('setup-tab-lessons'), {
+  lessonsTab = initLessons(document.getElementById('setup-tab-lessons'), {
     speak: (text) => speak(text, Math.max(0.5, ttsSpeed - 0.1)),
     getLevel: () => levelSelect.value,
     getVisionModel: () => visionModel,
@@ -1202,5 +1205,22 @@ window.__speakPhrase = (btn) => {
   if (text) speak(text, Math.max(0.5, ttsSpeed - 0.15));
 };
 
+// ── Offline support ──────────────────────────────────
+function initOffline() {
+  // The service worker caches the app shell so it opens without internet.
+  // Dev builds skip it so Vite's hot reload isn't served from a cache.
+  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(err => console.warn('SW registration failed', err));
+    });
+  }
+  const banner = document.getElementById('offline-banner');
+  const update = () => banner?.classList.toggle('hidden', navigator.onLine);
+  window.addEventListener('online', update);
+  window.addEventListener('offline', update);
+  update();
+}
+
 // ── Boot ─────────────────────────────────────────────
+initOffline();
 init();
