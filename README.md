@@ -62,6 +62,10 @@ That starts the Express proxy (port `3001`) and the Vite dev server (port `5173`
 
 ---
 
+## Interface language
+
+The interface is in **Spanish by default** (the app is built for Spanish speakers) and can be switched to English in **Settings → Interface language**. UI strings use the English text as the key: JavaScript wraps them in `t('…')` (`src/i18n.js`), static HTML is translated on load, and the Spanish dictionary lives in `src/i18n/es.js`. `tests/i18n.test.js` fails if any `t('…')` call, HTML string or catalog label has no Spanish entry, or if a translation drops a `{placeholder}`.
+
 ## Languages
 
 Pick the language to learn on the Practice tab: **English**, **French** or **Japanese**. Explanations and translations are always in Spanish.

@@ -3,6 +3,7 @@
 // are handled by lessons.js; this module handles its own data-dict-* and
 // data-story-* buttons.
 
+import { t } from '../i18n.js';
 import { escapeHtml, escapeAttr } from './messages.js';
 import { generateDictation, generateStory } from '../lessons/service.js';
 import { scoreAttempt } from '../domain/pronunciation.js';
@@ -48,21 +49,21 @@ export function initDictation(panel, { speak, getLevel, getLang, onWordSaved = (
     const s = sentences[index];
     const result = state.results[index];
     out.innerHTML = `
-      <div class="dict-meta">Sentence ${index + 1} / ${sentences.length}</div>
+      <div class="dict-meta">${t('Sentence {n} / {total}', { n: index + 1, total: sentences.length })}</div>
       <div class="lesson-actions dict-play">
-        <button type="button" class="btn-secondary" data-dict-play>${PLAY_ICON} Play</button>
-        <button type="button" class="btn-secondary" data-dict-slow>🐢 Slower</button>
+        <button type="button" class="btn-secondary" data-dict-play>${PLAY_ICON} ${t('Play')}</button>
+        <button type="button" class="btn-secondary" data-dict-slow>🐢 ${t('Slower')}</button>
       </div>
-      <textarea id="dict-answer" class="work-draft dict-answer" rows="2" placeholder="Type what you hear…" ${checked ? 'disabled' : ''}>${escapeHtml(result?.typed || '')}</textarea>
+      <textarea id="dict-answer" class="work-draft dict-answer" rows="2" placeholder="${t('Type what you hear…')}" ${checked ? 'disabled' : ''}>${escapeHtml(result?.typed || '')}</textarea>
       ${checked ? `
         <div class="practice-result">
-          <div class="practice-score ${result.score >= 90 ? 'great' : result.score >= 70 ? 'good' : 'low'}"><strong>${result.score}%</strong> ${escapeHtml(result.label)}</div>
+          <div class="practice-score ${result.score >= 90 ? 'great' : result.score >= 70 ? 'good' : 'low'}"><strong>${result.score}%</strong> ${escapeHtml(t(result.label))}</div>
           <div class="practice-words">${result.words.map(w => `<span class="${w.ok ? 'pw-ok' : 'pw-miss'}">${escapeHtml(w.text)}</span>`).join(getLang() === 'ja' && !/\s/.test(s.text) ? '' : ' ')}</div>
           ${s.reading ? `<div class="phrase-reading">${escapeHtml(s.reading)}</div>` : ''}
           ${s.translation_es ? `<div class="lesson-tr">${escapeHtml(s.translation_es)}</div>` : ''}
         </div>
-        <button type="button" class="btn-primary" data-dict-next>${index + 1 < sentences.length ? 'Next sentence' : 'See results'}</button>`
-      : '<button type="button" class="btn-primary" data-dict-check>Check</button>'}`;
+        <button type="button" class="btn-primary" data-dict-next>${index + 1 < sentences.length ? t('Next sentence') : t('See results')}</button>`
+      : `<button type="button" class="btn-primary" data-dict-check>${t('Check')}</button>`}`;
     if (!checked) {
       const answer = out.querySelector('#dict-answer');
       answer.addEventListener('keydown', (e) => {
@@ -84,21 +85,21 @@ export function initDictation(panel, { speak, getLevel, getLang, onWordSaved = (
       .filter(m => m.term);
     out.innerHTML = `
       <div class="dict-summary">
-        <div class="practice-score ${avg >= 90 ? 'great' : avg >= 70 ? 'good' : 'low'}"><strong>${avg}%</strong> average</div>
+        <div class="practice-score ${avg >= 90 ? 'great' : avg >= 70 ? 'good' : 'low'}"><strong>${avg}%</strong> ${t('average')}</div>
         <ul class="lesson-list">
           ${state.sentences.map((s, i) => `
             <li class="lesson-row">
               <div class="lesson-row-main">
                 <span class="lesson-phrase">${escapeHtml(s.text)}</span>
-                <span class="lesson-note">${state.results[i].score}% — you wrote: ${escapeHtml(state.results[i].typed || '—')}</span>
+                <span class="lesson-note">${t('{score}% — you wrote: {text}', { score: state.results[i].score, text: escapeHtml(state.results[i].typed || '—') })}</span>
               </div>
-              <button type="button" class="speak-btn-inline" data-speak="${escapeAttr(s.text)}" title="Listen">${PLAY_ICON}</button>
+              <button type="button" class="speak-btn-inline" data-speak="${escapeAttr(s.text)}" title="${t('Listen')}">${PLAY_ICON}</button>
             </li>`).join('')}
         </ul>
         ${missed.length ? `
-          <p class="lesson-hint">Words you missed: ${missed.map(m => `<strong>${escapeHtml(m.term)}</strong>`).join(', ')}</p>
-          <button type="button" class="btn-secondary" data-dict-save-missed>Save missed words to Review</button>` : ''}
-        <button type="button" class="btn-primary" data-dict-again>New dictation</button>
+          <p class="lesson-hint">${t('Words you missed:')} ${missed.map(m => `<strong>${escapeHtml(m.term)}</strong>`).join(', ')}</p>
+          <button type="button" class="btn-secondary" data-dict-save-missed>${t('Save missed words to Review')}</button>` : ''}
+        <button type="button" class="btn-primary" data-dict-again>${t('New dictation')}</button>
       </div>`;
     state.missed = missed;
   }
@@ -114,7 +115,7 @@ export function initDictation(panel, { speak, getLevel, getLang, onWordSaved = (
 
   async function start() {
     startBtn.disabled = true;
-    out.innerHTML = loading('Preparing your dictation...');
+    out.innerHTML = loading(t('Preparing your dictation...'));
     try {
       const { sentences } = await generateDictation({ topic: topic.value.trim(), level: getLevel(), lang: getLang() });
       state = { sentences, index: 0, results: [], checked: false };
@@ -122,7 +123,7 @@ export function initDictation(panel, { speak, getLevel, getLang, onWordSaved = (
       play();
     } catch (err) {
       console.error('[dictation]', err);
-      out.innerHTML = errorBox(err?.message || 'Something went wrong. Try again.');
+      out.innerHTML = errorBox(t(err?.message || 'Something went wrong. Try again.'));
     } finally {
       startBtn.disabled = false;
     }
@@ -152,7 +153,7 @@ export function initDictation(panel, { speak, getLevel, getLang, onWordSaved = (
       for (const m of state.missed || []) {
         await upsertWord(m.term, m.context, '', { lang: getLang() }).catch(() => {});
       }
-      el.textContent = 'Saved ✓';
+      el.textContent = t('Saved ✓');
       el.disabled = true;
       onWordSaved();
     }
@@ -168,23 +169,24 @@ export function initStory(panel, { speak, stop, getLevel, getLang }) {
   const out = panel.querySelector('#story-output');
   let story = null;
   let playing = false;
+  let translationShown = false;
 
   function render() {
     out.innerHTML = `
       <h3 class="lesson-title">${escapeHtml(story.title)}</h3>
       ${story.title_es ? `<p class="lesson-scene">${escapeHtml(story.title_es)}</p>` : ''}
       <div class="lesson-actions story-actions">
-        <button type="button" class="btn-secondary" data-story-play>${PLAY_ICON} Play story</button>
-        <button type="button" class="lesson-link" data-story-translate>Show translation</button>
+        <button type="button" class="btn-secondary" data-story-play>${PLAY_ICON} ${t('Play story')}</button>
+        <button type="button" class="lesson-link" data-story-translate>${t('Show translation')}</button>
       </div>
       <div class="story-text">
         ${story.sentences.map((s, i) => `
-          <span class="story-sentence" data-story-sentence="${i}" role="button" tabindex="0" title="Tap to listen">${escapeHtml(s.text)}</span>
+          <span class="story-sentence" data-story-sentence="${i}" role="button" tabindex="0" title="${t('Tap to listen')}">${escapeHtml(s.text)}</span>
           ${s.reading ? `<span class="phrase-reading story-reading">${escapeHtml(s.reading)}</span>` : ''}
           <span class="story-tr hidden">${escapeHtml(s.translation_es)}</span>`).join(' ')}
       </div>
       ${story.words.length ? `
-        <span class="section-label">Words from the story</span>
+        <span class="section-label">${t('Words from the story')}</span>
         <ul class="lesson-list">
           ${story.words.map(w => `
             <li class="lesson-row">
@@ -193,12 +195,12 @@ export function initStory(panel, { speak, stop, getLevel, getLang }) {
                 ${w.reading ? `<span class="phrase-reading">${escapeHtml(w.reading)}</span>` : ''}
                 ${w.translation_es ? `<span class="lesson-tr">${escapeHtml(w.translation_es)}</span>` : ''}
               </div>
-              <button type="button" class="speak-btn-inline" data-speak="${escapeAttr(w.term)}" title="Listen">${PLAY_ICON}</button>
-              <button type="button" class="lesson-save" data-save="${escapeAttr(w.term)}" data-translation="${escapeAttr(w.translation_es)}" data-context="${escapeAttr(story.title)}" data-reading="${escapeAttr(w.reading || '')}">+ Save</button>
+              <button type="button" class="speak-btn-inline" data-speak="${escapeAttr(w.term)}" title="${t('Listen')}">${PLAY_ICON}</button>
+              <button type="button" class="lesson-save" data-save="${escapeAttr(w.term)}" data-translation="${escapeAttr(w.translation_es)}" data-context="${escapeAttr(story.title)}" data-reading="${escapeAttr(w.reading || '')}">${t('+ Save')}</button>
             </li>`).join('')}
         </ul>` : ''}
       ${story.questions.length ? `
-        <span class="section-label">Did you understand?</span>
+        <span class="section-label">${t('Did you understand?')}</span>
         ${story.questions.map((q, qi) => `
           <div class="story-q" data-q="${qi}">
             <div class="story-q-text">${escapeHtml(q.question)}</div>
@@ -217,11 +219,11 @@ export function initStory(panel, { speak, stop, getLevel, getLang }) {
     if (playing) {
       playing = false;
       stop();
-      button.innerHTML = `${PLAY_ICON} Play story`;
+      button.innerHTML = `${PLAY_ICON} ${t('Play story')}`;
       return;
     }
     playing = true;
-    button.textContent = '■ Stop';
+    button.textContent = t('■ Stop');
     for (let i = 0; i < story.sentences.length && playing; i++) {
       const el = sentenceEl(i);
       el?.classList.add('speaking');
@@ -229,19 +231,20 @@ export function initStory(panel, { speak, stop, getLevel, getLang }) {
       el?.classList.remove('speaking');
     }
     playing = false;
-    button.innerHTML = `${PLAY_ICON} Play story`;
+    button.innerHTML = `${PLAY_ICON} ${t('Play story')}`;
   }
 
   async function start() {
     startBtn.disabled = true;
     playing = false;
-    out.innerHTML = loading('Writing your story...');
+    out.innerHTML = loading(t('Writing your story...'));
     try {
+      translationShown = false;
       story = await generateStory({ topic: topic.value.trim(), level: getLevel(), lang: getLang() });
       render();
     } catch (err) {
       console.error('[story]', err);
-      out.innerHTML = errorBox(err?.message || 'Something went wrong. Try again.');
+      out.innerHTML = errorBox(t(err?.message || 'Something went wrong. Try again.'));
     } finally {
       startBtn.disabled = false;
     }
@@ -269,9 +272,9 @@ export function initStory(panel, { speak, stop, getLevel, getLang }) {
     if (!el) return;
     if (el.dataset.storyPlay !== undefined) return playAll(el);
     if (el.dataset.storyTranslate !== undefined) {
-      const show = el.textContent.startsWith('Show');
-      out.querySelectorAll('.story-tr').forEach(t => t.classList.toggle('hidden', !show));
-      el.textContent = show ? 'Hide translation' : 'Show translation';
+      translationShown = !translationShown;
+      out.querySelectorAll('.story-tr').forEach(tr => tr.classList.toggle('hidden', !translationShown));
+      el.textContent = translationShown ? t('Hide translation') : t('Show translation');
       return;
     }
     if (el.dataset.storyAnswer) {
@@ -283,7 +286,7 @@ export function initStory(panel, { speak, stop, getLevel, getLang }) {
         if (i === q.answer) b.classList.add('correct');
         else if (i === oi) b.classList.add('wrong');
       });
-      box.querySelector('.story-feedback').innerHTML = `${oi === q.answer ? '✅ Correct!' : '❌ Not quite.'} ${escapeHtml(q.explanation_es)}`;
+      box.querySelector('.story-feedback').innerHTML = `${oi === q.answer ? t('✅ Correct!') : t('❌ Not quite.')} ${escapeHtml(q.explanation_es)}`;
     }
   });
 }

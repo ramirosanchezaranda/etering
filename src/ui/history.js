@@ -1,5 +1,14 @@
 // ── History tab — renders past sessions from IndexedDB ─────────────────────
+import { t } from '../i18n.js';
 import { getSessions } from '../db.js';
+
+const MODE_NAMES = {
+  conversation: 'Free Talk',
+  interview: 'Interview',
+  echoing: 'Echo Drills',
+  shadowing: 'Shadowing',
+  work: 'Tech',
+};
 
 function fmtDate(iso) {
   if (!iso) return '';
@@ -44,7 +53,7 @@ export async function renderHistory(containerEl) {
   if (!sessions.length) {
     containerEl.innerHTML = `
       <div class="history-empty">
-        No sessions yet. Complete one to see it here.
+        ${t('No sessions yet. Complete one to see it here.')}
       </div>`;
     return;
   }
@@ -56,7 +65,8 @@ export async function renderHistory(containerEl) {
   });
 
   const rows = sorted.slice(0, 30).map((s) => {
-    const title = s.topic ? s.topic : `${s.mode || 'conversation'} session`;
+    const modeLabel = t(MODE_NAMES[s.mode] || MODE_NAMES.conversation);
+    const title = s.topic ? s.topic : t('{mode} session', { mode: modeLabel });
     const when = fmtDate(s.date || s.startTime || s.startAt);
     const turns = s.totalTurns ?? (Array.isArray(s.turns) ? s.turns.length : 0);
     const dur = fmtDuration(s.durationSeconds);
@@ -66,7 +76,7 @@ export async function renderHistory(containerEl) {
       <div class="history-item">
         <div class="h-meta">
           <div class="h-title">${escapeHtml(title)}</div>
-          <div class="h-sub">${escapeHtml(when)} • ${escapeHtml(s.mode || 'conversation')} • ${escapeHtml(level)}</div>
+          <div class="h-sub">${escapeHtml(when)} • ${escapeHtml(modeLabel)} • ${escapeHtml(level)}</div>
         </div>
         <div class="h-stats">${turns} turns • ${dur}</div>
       </div>`;

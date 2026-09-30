@@ -2,6 +2,7 @@
 // Rendering is string-based like the rest of the UI (always escaped), and all
 // clicks go through one delegated listener on the tab container.
 
+import { t } from '../i18n.js';
 import { escapeHtml, escapeAttr } from './messages.js';
 import { generateTinyLesson, generateSlangHang, analyzePhoto } from '../lessons/service.js';
 import { fileToJpegDataUrl } from '../lessons/image.js';
@@ -11,12 +12,12 @@ import { initDictation, initStory } from './listening.js';
 
 const SPEAKER_ICON = '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>';
 
-function speakButton(textToSay, title = 'Listen') {
+function speakButton(textToSay, title = t('Listen')) {
   return `<button type="button" class="speak-btn-inline" data-speak="${escapeAttr(textToSay)}" title="${escapeAttr(title)}">${SPEAKER_ICON}</button>`;
 }
 
 function saveButton(term, translation, context, reading = '') {
-  return `<button type="button" class="lesson-save" data-save="${escapeAttr(term)}" data-translation="${escapeAttr(translation)}" data-context="${escapeAttr(context)}" data-reading="${escapeAttr(reading)}" title="Save to your vocabulary">+ Save</button>`;
+  return `<button type="button" class="lesson-save" data-save="${escapeAttr(term)}" data-translation="${escapeAttr(translation)}" data-context="${escapeAttr(context)}" data-reading="${escapeAttr(reading)}" title="${t('Save to your vocabulary')}">${t('+ Save')}</button>`;
 }
 
 function readingLine(reading) {
@@ -63,16 +64,16 @@ function renderTinyLesson(lesson, situation, { saved = false } = {}) {
   return `
     <div class="tiny-head">
       ${lesson.title ? `<h3 class="lesson-title">${escapeHtml(lesson.title)}</h3>` : '<span></span>'}
-      <button type="button" class="lesson-save" data-save-lesson ${saved ? 'disabled' : ''}>${saved ? 'Saved offline ✓' : '⬇ Save for offline'}</button>
+      <button type="button" class="lesson-save" data-save-lesson ${saved ? 'disabled' : ''}>${saved ? t('Saved offline ✓') : t('⬇ Save for offline')}</button>
     </div>
     ${lesson.vocabulary.length ? `
-      <span class="section-label">Vocabulary</span>
+      <span class="section-label">${t('Vocabulary')}</span>
       <ul class="lesson-list">${lesson.vocabulary.map(w => wordRow(w, situation)).join('')}</ul>` : ''}
     ${lesson.phrases.length ? `
-      <span class="section-label">Phrases</span>
+      <span class="section-label">${t('Phrases')}</span>
       <ul class="lesson-list">${lesson.phrases.map(phraseRow).join('')}</ul>` : ''}
     ${lesson.tips.length ? `
-      <span class="section-label">Tips</span>
+      <span class="section-label">${t('Tips')}</span>
       <ul class="lesson-tips">${lesson.tips.map(t => `
         <li>${escapeHtml(t.tip_es)}${t.example ? `<div class="lesson-example">${escapeHtml(t.example)} ${speakButton(t.example)}</div>` : ''}</li>`).join('')}
       </ul>` : ''}`;
@@ -81,12 +82,12 @@ function renderTinyLesson(lesson, situation, { saved = false } = {}) {
 function renderSavedList(lessons) {
   if (!lessons.length) return '';
   return `
-    <span class="section-label">Saved for offline</span>
+    <span class="section-label">${t('Saved for offline')}</span>
     <div class="lesson-chips">
       ${lessons.map(l => `
         <span class="saved-chip">
           <button type="button" class="lesson-chip" data-open-lesson="${escapeAttr(l.id)}">${escapeHtml(l.lesson.title || l.situation)}</button>
-          <button type="button" class="saved-remove" data-delete-lesson="${escapeAttr(l.id)}" title="Remove" aria-label="Remove saved lesson">×</button>
+          <button type="button" class="saved-remove" data-delete-lesson="${escapeAttr(l.id)}" title="${t('Remove')}" aria-label="${t('Remove saved lesson')}">×</button>
         </span>`).join('')}
     </div>`;
 }
@@ -105,7 +106,7 @@ function renderSlangMessage(m, i, speakers) {
       <div class="slang-bubble">${body}${m.reading ? `<div class="phrase-reading">${escapeHtml(m.reading)}</div>` : ''}</div>
       <div class="slang-actions">
         ${speakButton(m.text)}
-        ${m.translation_es ? `<button type="button" class="lesson-link" data-translate="${i}">Translate</button>` : ''}
+        ${m.translation_es ? `<button type="button" class="lesson-link" data-translate="${i}">${t('Translate')}</button>` : ''}
       </div>
       <div class="slang-translation hidden" data-translation-for="${i}">${escapeHtml(m.translation_es)}</div>
       <div class="slang-explain hidden" data-explain-for="${i}"></div>
@@ -117,14 +118,14 @@ function renderSlangHang(state) {
   const more = shown < convo.messages.length;
   return `
     ${convo.scene ? `<p class="lesson-scene">${escapeHtml(convo.scene)}</p>` : ''}
-    <p class="lesson-hint">Tap the highlighted expressions to see what they mean.</p>
+    <p class="lesson-hint">${t('Tap the highlighted expressions to see what they mean.')}</p>
     <div class="slang-thread">
       ${convo.messages.slice(0, shown).map((m, i) => renderSlangMessage(m, i, convo.speakers)).join('')}
     </div>
     ${more ? `
       <div class="lesson-actions">
-        <button type="button" class="btn-secondary" data-next>Next message</button>
-        <button type="button" class="lesson-link" data-show-all>Show all</button>
+        <button type="button" class="btn-secondary" data-next>${t('Next message')}</button>
+        <button type="button" class="lesson-link" data-show-all>${t('Show all')}</button>
       </div>` : ''}`;
 }
 
@@ -132,7 +133,7 @@ function renderSlangHang(state) {
 
 function renderWordCam(result, selected) {
   if (!result.objects.length) {
-    return errorBox("I couldn't recognize objects in this photo. Try one with clearer, closer objects.");
+    return errorBox(t("I couldn't recognize objects in this photo. Try one with clearer, closer objects."));
   }
   const obj = result.objects[selected] || result.objects[0];
   return `
@@ -154,10 +155,10 @@ function renderWordCam(result, selected) {
         ${saveButton(obj.name, obj.translation_es, result.scene, obj.reading)}
       </div>
       ${obj.words.length ? `
-        <span class="section-label">Related words</span>
+        <span class="section-label">${t('Related words')}</span>
         <ul class="lesson-list">${obj.words.map(w => wordRow(w, obj.name)).join('')}</ul>` : ''}
       ${obj.phrases.length ? `
-        <span class="section-label">Example phrases</span>
+        <span class="section-label">${t('Example phrases')}</span>
         <ul class="lesson-list">${obj.phrases.map(phraseRow).join('')}</ul>` : ''}
     </div>`;
 }
@@ -196,7 +197,7 @@ export function initLessons(root, { speak, stop = () => {}, getLevel, getVisionM
       await task();
     } catch (err) {
       console.error('[lessons]', err);
-      out.innerHTML = errorBox(err?.message || 'Something went wrong. Try again.');
+      out.innerHTML = errorBox(t(err?.message || 'Something went wrong. Try again.'));
     } finally {
       button.disabled = false;
     }
@@ -208,7 +209,7 @@ export function initLessons(root, { speak, stop = () => {}, getLevel, getVisionM
       tiny.input.focus();
       return;
     }
-    run(tiny.btn, tiny.out, 'Preparing your lesson...', async () => {
+    run(tiny.btn, tiny.out, t('Preparing your lesson...'), async () => {
       const lesson = await generateTinyLesson({ situation, level: getLevel(), lang: getLang() });
       tiny.current = { id: `${getLang()}:${situation.toLowerCase()}`, lang: getLang(), situation, lesson };
       tiny.out.innerHTML = renderTinyLesson(lesson, situation);
@@ -216,7 +217,7 @@ export function initLessons(root, { speak, stop = () => {}, getLevel, getVisionM
   }
 
   function generateSlang() {
-    run(slang.btn, slang.out, 'Writing a conversation...', async () => {
+    run(slang.btn, slang.out, t('Writing a conversation...'), async () => {
       const convo = await generateSlangHang({ setting: slang.input.value.trim(), level: getLevel(), lang: getLang() });
       slang.state = { convo, shown: 1 };
       slang.out.innerHTML = renderSlangHang(slang.state);
@@ -228,7 +229,7 @@ export function initLessons(root, { speak, stop = () => {}, getLevel, getVisionM
       cam.file.click();
       return;
     }
-    run(cam.btn, cam.out, 'Looking at your photo...', async () => {
+    run(cam.btn, cam.out, t('Looking at your photo...'), async () => {
       cam.result = await analyzePhoto({ imageDataUrl: cam.dataUrl, level: getLevel(), visionModel: getVisionModel(), lang: getLang() });
       cam.out.innerHTML = renderWordCam(cam.result, 0);
     });
@@ -248,11 +249,11 @@ export function initLessons(root, { speak, stop = () => {}, getLevel, getVisionM
       cam.dataUrl = await fileToJpegDataUrl(file);
       cam.preview.src = cam.dataUrl;
       cam.preview.classList.remove('hidden');
-      cam.btn.textContent = 'Find words in this photo';
+      cam.btn.textContent = t('Find words in this photo');
     } catch (err) {
       cam.dataUrl = '';
       cam.preview.classList.add('hidden');
-      cam.out.innerHTML = errorBox(err.message);
+      cam.out.innerHTML = errorBox(t(err.message));
     }
   });
 
@@ -270,7 +271,7 @@ export function initLessons(root, { speak, stop = () => {}, getLevel, getVisionM
     // Saved-for-offline Tiny Lessons
     if (el.dataset.saveLesson !== undefined && tiny.current) {
       await saveLesson(tiny.current).catch(err => console.error('[lessons] save lesson failed', err));
-      el.textContent = 'Saved offline ✓';
+      el.textContent = t('Saved offline ✓');
       el.disabled = true;
       refreshSaved();
       return;
@@ -308,12 +309,12 @@ export function initLessons(root, { speak, stop = () => {}, getLevel, getVisionM
           lang: getLang(),
           reading: el.dataset.reading || '',
         });
-        el.textContent = 'Saved ✓';
+        el.textContent = t('Saved ✓');
         el.disabled = true;
         onWordSaved();
       } catch (err) {
         console.error('[lessons] save failed', err);
-        el.textContent = 'Error';
+        el.textContent = t('Error');
       }
       return;
     }

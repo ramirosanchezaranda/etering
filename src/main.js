@@ -1,5 +1,6 @@
 // ── eterIng — Main entry point ───────────────────────
 
+import { t, setUiLang, getUiLang, applyI18n } from './i18n.js';
 import { initAudio, startRecording, stopRecording, isRecording, transcribe, releaseAudio, setAudioApiKey, isWebSpeechSupported, startWebSpeech, stopWebSpeech, isWebSpeechListening, setSpeechLanguage } from './audio.js';
 import { initChat, sendMessage, parseResponse, generateSummary, resetChat, setChatConfig, getHistory } from './chat.js';
 import { initTTS, speak, speakMixed, setTtsLanguage, stop as stopTTS } from './tts.js';
@@ -254,6 +255,14 @@ async function saveSettingsToDb() {
   await setSetting('auto_tts', autoTTS);
 
   applyApiConfig(key, model, prov, lUrl);
+
+  // Switching the interface language re-renders everything: reload.
+  const uiLang = document.getElementById('settings-ui-lang')?.value;
+  if (uiLang && uiLang !== getUiLang()) {
+    await setSetting('ui_lang', uiLang);
+    window.location.reload();
+    return;
+  }
   closeSettings();
 }
 
@@ -288,8 +297,8 @@ function updateGuidanceNote() {
   const note = document.getElementById('guidance-note');
   if (!note) return;
   const resolved = resolveGuidance(guidanceSelect.value, levelSelect.value);
-  const text = GUIDANCE_NOTES[resolved].replace('{name}', getLanguage(targetLang).name);
-  note.textContent = guidanceSelect.value === 'auto' ? `Auto: ${text}` : text;
+  const text = t(GUIDANCE_NOTES[resolved], { name: t(getLanguage(targetLang).name) });
+  note.textContent = guidanceSelect.value === 'auto' ? t('Auto: {text}', { text }) : text;
 }
 
 function applyTargetLanguage(code) {
@@ -298,8 +307,8 @@ function applyTargetLanguage(code) {
   const L = getLanguage(targetLang);
   setTtsLanguage(targetLang);
   const subtitle = document.getElementById('setup-subtitle');
-  if (subtitle) subtitle.textContent = `Practice ${L.name} by listening, repeating, and absorbing — not studying grammar.`;
-  textInput.placeholder = `Type in ${L.name} (or Spanish)…`;
+  if (subtitle) subtitle.textContent = t('Practice {language} by listening, repeating, and absorbing — not studying grammar.', { language: t(L.name) });
+  textInput.placeholder = t('Type in {language} (or Spanish)…', { language: t(L.name) });
   updateGuidanceNote();
 }
 
@@ -319,10 +328,10 @@ function initBackup() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       const n = data.stores.sessions.length;
-      status.textContent = `Backup saved: ${n} session${n === 1 ? '' : 's'}, ${data.stores.vocabulary.length} words.`;
+      status.textContent = t('Backup saved: {sessions} sessions, {words} words.', { sessions: n, words: data.stores.vocabulary.length });
     } catch (err) {
       console.error('Export failed', err);
-      status.textContent = 'Export failed. Try again.';
+      status.textContent = t('Export failed. Try again.');
     }
   });
 
@@ -333,11 +342,11 @@ function initBackup() {
     try {
       const counts = await importAll(JSON.parse(await file.text()));
       const total = Object.values(counts).reduce((a, b) => a + b, 0);
-      status.textContent = `Imported ${total} records (${counts.sessions} sessions, ${counts.vocabulary} words). Reloading…`;
+      status.textContent = t('Imported {total} records ({sessions} sessions, {words} words). Reloading…', { total, sessions: counts.sessions, words: counts.vocabulary });
       setTimeout(() => window.location.reload(), 1200);
     } catch (err) {
       console.error('Import failed', err);
-      status.textContent = err instanceof SyntaxError ? "That file isn't valid JSON." : err.message || 'Import failed.';
+      status.textContent = err instanceof SyntaxError ? t("That file isn't valid JSON.") : t(err.message || 'Import failed.');
     }
   });
 }
@@ -364,6 +373,11 @@ async function fetchServerConfig() {
 }
 
 async function init() {
+  // Interface language first, so everything rendered below is translated.
+  setUiLang(await getSetting('ui_lang') || 'es');
+  applyI18n();
+  const uiLangSelect = document.getElementById('settings-ui-lang');
+  if (uiLangSelect) uiLangSelect.value = getUiLang();
   initTTS();
   await initTheme();
   await fetchServerConfig();
@@ -372,8 +386,8 @@ async function init() {
   // Reflect server-key availability in the Settings dialog placeholder / hint.
   const hint = settingsApiKey?.parentElement?.parentElement?.querySelector('.settings-hint');
   if (hasServerKey && settingsApiKey && hint) {
-    settingsApiKey.placeholder = 'gsk_... (leave empty to use the shared key)';
-    hint.innerHTML = 'A shared Groq key is available on the server — you can leave this blank. Bring your own at <a href="https://console.groq.com/keys" target="_blank">console.groq.com/keys</a> for unlimited usage.';
+    settingsApiKey.placeholder = t('gsk_... (leave empty to use the shared key)');
+    hint.innerHTML = t('A shared Groq key is available on the server — you can leave this blank. Bring your own at {link} for unlimited usage.', { link: '<a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>' });
   }
 
   // Restore last level
@@ -733,12 +747,12 @@ async function handleRecordStop() {
     if (!audioData) return;
 
     isProcessing = true;
-    addUserMessage('Transcribing...');
+    addUserMessage(t('Transcribing...'));
 
     try {
       const text = await transcribe(audioData);
       if (!text || text.trim().length === 0) {
-        updateLastUserMessage("(Couldn't catch that — try again)");
+        updateLastUserMessage(t("(Couldn't catch that — try again)"));
         if (sessionMachine.can('stt_fail')) {
           sessionMachine.transition('stt_fail', { reason: 'empty_server_stt' });
         }
@@ -766,10 +780,10 @@ async function handleRecordStop() {
       // Auto-fallback: switch to Web Speech API for future recordings
       if (isWebSpeechSupported()) {
         useWebSpeech = true;
-        updateLastUserMessage('⚠ Server STT unavailable — switched to browser speech. Press record again!');
+        updateLastUserMessage(t('⚠ Server STT unavailable — switched to browser speech. Press record again!'));
         console.log('Auto-switched to Web Speech API for STT');
       } else {
-        updateLastUserMessage(`⚠ ${err.message || 'Transcription failed'} — try typing instead`);
+        updateLastUserMessage(t('⚠ {error} — try typing instead', { error: t(err.message || 'Transcription failed') }));
       }
 
       if (sessionMachine.can('stt_fail')) {
@@ -806,7 +820,7 @@ async function togglePractice(btn) {
       if (isWebSpeechSupported()) {
         useWebSpeech = true;
       } else {
-        if (resultEl) resultEl.innerHTML = '<span class="practice-error">Microphone not available.</span>';
+        if (resultEl) resultEl.innerHTML = `<span class="practice-error">${t('Microphone not available.')}</span>`;
         return;
       }
     }
@@ -814,7 +828,7 @@ async function togglePractice(btn) {
 
   practice = { btn, target: btn.dataset.text || '', resultEl };
   btn.classList.add('recording');
-  btn.querySelector('span').textContent = 'Stop';
+  btn.querySelector('span').textContent = t('Stop');
   if (useWebSpeech) practice.webPromise = startWebSpeech();
   else startRecording();
   practice.timer = setTimeout(finishPractice, MAX_PRACTICE_MS);
@@ -828,7 +842,7 @@ async function finishPractice() {
 
   const { btn, target, resultEl } = current;
   btn.classList.remove('recording');
-  btn.querySelector('span').textContent = 'Checking…';
+  btn.querySelector('span').textContent = t('Checking…');
   btn.disabled = true;
 
   try {
@@ -844,22 +858,22 @@ async function finishPractice() {
 
     if (!resultEl) return;
     if (!heard) {
-      resultEl.innerHTML = '<span class="practice-error">I didn\'t catch anything — try again a bit louder.</span>';
+      resultEl.innerHTML = `<span class="practice-error">${t("I didn't catch anything — try again a bit louder.")}</span>`;
       return;
     }
     const result = scoreAttempt(target, heard, targetLang);
     recordPracticeAttempt({ target, score: result.score });
     const tone = result.score >= 90 ? 'great' : result.score >= 70 ? 'good' : 'low';
     resultEl.innerHTML = `
-      <div class="practice-score ${tone}"><strong>${result.score}%</strong> ${escapeHtml(result.label)}</div>
+      <div class="practice-score ${tone}"><strong>${result.score}%</strong> ${escapeHtml(t(result.label))}</div>
       <div class="practice-words">${result.words.map(w => `<span class="${w.ok ? 'pw-ok' : 'pw-miss'}">${escapeHtml(w.text)}</span>`).join(targetLang === 'ja' ? '' : ' ')}</div>
-      <div class="practice-heard">Heard: “${escapeHtml(result.heard)}”</div>`;
+      <div class="practice-heard">${t('Heard:')} “${escapeHtml(result.heard)}”</div>`;
   } catch (err) {
     console.error('Practice error:', err);
-    if (resultEl) resultEl.innerHTML = `<span class="practice-error">${escapeHtml(err.message || 'Could not check your recording.')}</span>`;
+    if (resultEl) resultEl.innerHTML = `<span class="practice-error">${escapeHtml(t(err.message || 'Could not check your recording.'))}</span>`;
   } finally {
     btn.disabled = false;
-    btn.querySelector('span').textContent = 'Say it again';
+    btn.querySelector('span').textContent = t('Say it again');
   }
 }
 
@@ -986,15 +1000,15 @@ async function processUserInput(text, meta = {}) {
 
     let friendly;
     if (isKeyError) {
-      friendly = `API key issue: ${errMsg}. Open Settings (gear icon) and check your Groq API key.`;
+      friendly = t('API key issue: {error}. Open Settings (gear icon) and check your Groq API key.', { error: errMsg });
     } else if (isRateLimited) {
-      friendly = `The shared key is busy right now. Wait a moment, or add your own Groq key in Settings for unlimited usage.`;
+      friendly = t('The shared key is busy right now. Wait a moment, or add your own Groq key in Settings for unlimited usage.');
     } else if (isTimeout) {
-      friendly = `The model took too long. Try again, or pick the "Llama 3.1 8B (fast)" model in Settings.`;
+      friendly = t('The model took too long. Try again, or pick the "Llama 3.1 8B (fast)" model in Settings.');
     } else if (isLocalReachError) {
-      friendly = `Can't reach the local LLM server. Is LM Studio / Ollama running on the URL set in Settings?`;
+      friendly = t("Can't reach the local LLM server. Is LM Studio / Ollama running on the URL set in Settings?");
     } else {
-      friendly = `Something went wrong: ${errMsg}`;
+      friendly = t('Something went wrong: {error}', { error: t(errMsg) });
     }
 
     addAssistantMessage({
@@ -1015,7 +1029,7 @@ async function handleEndSession() {
   // Only ask for confirmation when there's an active session with real content.
   if (chatScreen.classList.contains('active')) {
     const hasTurns = messagesEl.querySelectorAll('.message.user').length > 0;
-    if (hasTurns && !window.confirm('End this session and see your summary?')) {
+    if (hasTurns && !window.confirm(t('End this session and see your summary?'))) {
       return;
     }
   }
@@ -1039,7 +1053,7 @@ async function handleEndSession() {
     // ignore
   }
 
-  summaryContent.innerHTML = '<p style="text-align:center;color:var(--text-dim)">Generating summary...</p>';
+  summaryContent.innerHTML = `<p style="text-align:center;color:var(--text-dim)">${t('Generating summary...')}</p>`;
   showScreen(summaryScreen);
 
   // Scored mock interviews also get a scorecard, generated alongside the summary.
@@ -1094,7 +1108,7 @@ async function handleEndSession() {
     console.error('Summary error:', err);
     sessionData.evaluation = await evaluationPromise;
     summaryContent.innerHTML = renderInterviewScorecard(sessionData.evaluation)
-      + '<p style="text-align:center;color:var(--text-dim)">Couldn\'t generate summary, but your session was saved.</p>';
+      + `<p style="text-align:center;color:var(--text-dim)">${t("Couldn't generate summary, but your session was saved.")}</p>`;
     await saveSession(sessionData);
     await recordSessionPractice(sessionData);
 
@@ -1146,7 +1160,13 @@ function updateLastUserMessage(text) {
 }
 
 function addAssistantMessage(parsed) {
-  const labels = MODE_LABELS[sessionMode] || MODE_LABELS.conversation;
+  const base = MODE_LABELS[sessionMode] || MODE_LABELS.conversation;
+  const labels = {
+    echo: t(base.echo),
+    pause: t(base.pause),
+    challenge: t(base.challenge),
+    bridge: t('Say it in {language}', { language: t(getLanguage(targetLang).name) }),
+  };
   const el = renderAssistantMessage(messagesEl, parsed, labels);
   scrollToBottom();
   return el;
@@ -1178,10 +1198,10 @@ function scrollToBottom() {
 function setSpeakingUI(speaking) {
   if (speaking) {
     chatScreen.classList.add('tts-speaking');
-    btnRecord.setAttribute('title', 'Hold to interrupt and talk');
+    btnRecord.setAttribute('title', t('Hold to interrupt and talk'));
   } else {
     chatScreen.classList.remove('tts-speaking');
-    btnRecord.setAttribute('title', 'Hold to talk');
+    btnRecord.setAttribute('title', t('Hold to talk'));
   }
 }
 

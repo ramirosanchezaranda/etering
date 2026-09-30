@@ -1,5 +1,7 @@
 // ── messages.js — render chat bubbles in the messages list ─────────────────
 
+import { t } from '../i18n.js';
+
 export function escapeHtml(str) {
   if (!str) return '';
   return String(str)
@@ -24,7 +26,7 @@ const MIC_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentC
 /** "Say it" button + result slot: the student records the phrase and gets a score. */
 function practiceButton(text) {
   if (!text) return '';
-  return `<button class="speak-btn practice-btn" data-practice data-text="${escapeAttr(text)}" title="Record yourself saying this phrase">${MIC_ICON} <span>Say it</span></button>
+  return `<button class="speak-btn practice-btn" data-practice data-text="${escapeAttr(text)}" title="${t('Record yourself saying this phrase')}">${MIC_ICON} <span>${t('Say it')}</span></button>
         <div class="practice-result"></div>`;
 }
 
@@ -60,7 +62,7 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
         ${tipText ? `<div class="echo-tip">${escapeHtml(tipText)}</div>` : ''}
         <button class="speak-btn" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(phraseText)}">
           <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
-          Listen & Echo
+          ${t('Listen & Echo')}
         </button>
         ${practiceButton(phraseText)}
       </div>`;
@@ -82,7 +84,7 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
           ${pauseTranslationEs ? `<div class="phrase-translation">${escapeHtml(pauseTranslationEs)}</div>` : ''}
           <button class="speak-btn" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(pauseText)}">
             <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
-            Listen, Pause, Repeat
+            ${t('Listen, Pause, Repeat')}
           </button>
           ${practiceButton(pauseText)}
         </div>`;
@@ -98,18 +100,18 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
     const phonetic = sc.recast_phonetic || '';
     html += `
       <div class="bridge-block">
-        <span class="section-label" style="color:var(--accent)">Di esto en inglés</span>
+        <span class="section-label" style="color:var(--accent)">${escapeHtml(labels.bridge || t('Say it like this'))}</span>
         ${sc.original ? `<div class="bridge-original">"${escapeHtml(sc.original)}"</div>` : ''}
         <div class="bridge-arrow" aria-hidden="true">↓</div>
         <div class="bridge-recast">
           <span class="bridge-recast-text">"${escapeHtml(recast)}"</span>
-          <button class="speak-btn-inline" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(recast)}" title="Listen at practice speed">
+          <button class="speak-btn-inline" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(recast)}" title="${t('Listen at practice speed')}">
             <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
           </button>
         </div>
         ${phonetic ? `
           <div class="bridge-phonetic">
-            <span class="pron-tag">Así suena</span>
+            <span class="pron-tag">${t('Sounds like')}</span>
             <span class="bridge-phonetic-text">${escapeHtml(phonetic)}</span>
           </div>` : ''}
       </div>`;
@@ -117,7 +119,7 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
     // Non-bilingual soft correction → keep the old compact "Btw" row.
     html += `
       <div class="nudge-block">
-        <span class="section-label" style="color:var(--text-dim)">Btw</span>
+        <span class="section-label" style="color:var(--text-dim)">${t('Btw')}</span>
         ${escapeHtml(parsed.nudge)}
       </div>`;
   }
@@ -142,7 +144,7 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
     if (!word) continue;
     html += `
       <div class="pronunciation-block">
-        <span class="section-label" style="color:var(--accent)">Pronunciation</span>
+        <span class="section-label" style="color:var(--accent)">${t('Pronunciation')}</span>
         <div class="pron-word">
           <strong>"${escapeHtml(word)}"</strong>
           ${p.ipa ? ` <code>${escapeHtml(p.ipa)}</code>` : ''}
@@ -154,7 +156,7 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
         ${p.common_mistake ? `<div class="pron-row pron-mistake"><span class="pron-tag">⚠</span> ${escapeHtml(p.common_mistake)}</div>` : ''}
         ${p.practice_drill ? `
           <div class="pron-drill">
-            <span class="pron-tag">Drill</span> ${escapeHtml(p.practice_drill)}
+            <span class="pron-tag">${t('Drill')}</span> ${escapeHtml(p.practice_drill)}
             <button class="speak-btn-inline" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(p.practice_drill)}">
               <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
             </button>
@@ -165,7 +167,7 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
   html += `
     <button class="speak-btn" onclick="window.__speakReply(this)" data-text="${escapeAttr(parsed.reply)}">
       <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 5h2.5L8 2v12L4.5 11H2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M11 5a4 4 0 0 1 0 6"/></svg>
-      Listen
+      ${t('Listen')}
     </button>`;
 
   el.innerHTML = html;

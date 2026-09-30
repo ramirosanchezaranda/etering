@@ -2,6 +2,7 @@
 // Front: the word (spoken aloud). Back: translation + example sentence.
 // The student grades their recall and the card is rescheduled (domain/srs.js).
 
+import { t } from '../i18n.js';
 import { escapeHtml, escapeAttr } from './messages.js';
 import { getVocabulary, saveWordSrs, deleteWord } from '../db.js';
 import {
@@ -20,11 +21,11 @@ const SPEAKER_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none
 
 function relativeTime(date, now = new Date()) {
   const mins = Math.round((date - now) / 60_000);
-  if (mins < 60) return `in ${Math.max(1, mins)} min`;
+  if (mins < 60) return t('in {n} min', { n: Math.max(1, mins) });
   const hours = Math.round(mins / 60);
-  if (hours < 24) return `in ${hours} h`;
+  if (hours < 24) return t('in {n} h', { n: hours });
   const days = Math.round(hours / 24);
-  return days === 1 ? 'tomorrow' : `in ${days} days`;
+  return days === 1 ? t('tomorrow') : t('in {n} days', { n: days });
 }
 
 function displayTerm(w) {
@@ -64,8 +65,8 @@ export function initReview(root, badgeEl, { speak, onPracticeDay, getLang = () =
       root.innerHTML = `
         <div class="review-empty">
           <div class="review-empty-icon">🗂️</div>
-          <p>Your vocabulary is empty.</p>
-          <p class="lesson-hint">Save words with <strong>+ Save</strong> in Lessons, or finish a session — the new words from its summary are added automatically.</p>
+          <p>${t('Your vocabulary is empty.')}</p>
+          <p class="lesson-hint">${t('Save words with + Save in Lessons, or finish a session — the new words from its summary are added automatically.')}</p>
         </div>`;
       return;
     }
@@ -76,8 +77,8 @@ export function initReview(root, badgeEl, { speak, onPracticeDay, getLang = () =
       root.innerHTML = `
         <div class="review-empty">
           <div class="review-empty-icon">✅</div>
-          <p>All caught up!</p>
-          <p class="lesson-hint">${words.length} words saved.${next ? ` Next review ${escapeHtml(relativeTime(next))}.` : ''}</p>
+          <p>${t('All caught up!')}</p>
+          <p class="lesson-hint">${words.length === 1 ? t('1 word saved.') : t('{n} words saved.', { n: words.length })}${next ? ` ${t('Next review {when}.', { when: escapeHtml(relativeTime(next)) })}` : ''}</p>
         </div>`;
       return;
     }
@@ -87,9 +88,9 @@ export function initReview(root, badgeEl, { speak, onPracticeDay, getLang = () =
     root.innerHTML = `
       <div class="review-empty">
         <div class="review-empty-icon">🧠</div>
-        <p><strong>${queue.length}</strong> cards to review${fresh ? ` (${fresh} new)` : ''}.</p>
-        <p class="lesson-hint">Listen to the word, try to remember what it means, then check. Be honest — the app schedules each word based on your answer.</p>
-        <button type="button" class="btn-primary" data-review-start>Start review</button>
+        <p>${queue.length === 1 ? t('1 card to review.') : fresh ? t('{n} cards to review ({fresh} new).', { n: `<strong>${queue.length}</strong>`, fresh }) : t('{n} cards to review.', { n: `<strong>${queue.length}</strong>` })}</p>
+        <p class="lesson-hint">${t('Listen to the word, try to remember what it means, then check. Be honest — the app schedules each word based on your answer.')}</p>
+        <button type="button" class="btn-primary" data-review-start>${t('Start review')}</button>
       </div>`;
   }
 
@@ -101,12 +102,12 @@ export function initReview(root, badgeEl, { speak, onPracticeDay, getLang = () =
     const pct = Math.round((index / queue.length) * 100);
 
     root.innerHTML = `
-      <div class="review-progress" aria-label="Progress"><span style="width:${pct}%"></span></div>
-      <div class="review-meta">${index + 1} / ${queue.length}${isNew(card) ? ' · <span class="review-new">new</span>' : ''}</div>
+      <div class="review-progress" aria-label="${t('Progress')}"><span style="width:${pct}%"></span></div>
+      <div class="review-meta">${index + 1} / ${queue.length}${isNew(card) ? ` · <span class="review-new">${t('new')}</span>` : ''}</div>
       <div class="review-card">
         <div class="review-term">
           ${escapeHtml(term)}
-          <button type="button" class="speak-btn-inline review-speak" data-speak="${escapeAttr(term)}" title="Listen">${SPEAKER_ICON}</button>
+          <button type="button" class="speak-btn-inline review-speak" data-speak="${escapeAttr(term)}" title="${t('Listen')}">${SPEAKER_ICON}</button>
         </div>
         ${card.reading ? `<div class="phrase-reading">${escapeHtml(card.reading)}</div>` : ''}
         ${revealed ? `
@@ -115,22 +116,22 @@ export function initReview(root, badgeEl, { speak, onPracticeDay, getLang = () =
             ${context ? `
               <div class="review-context">
                 ${escapeHtml(context)}
-                <button type="button" class="speak-btn-inline" data-speak="${escapeAttr(context)}" title="Listen">${SPEAKER_ICON}</button>
+                <button type="button" class="speak-btn-inline" data-speak="${escapeAttr(context)}" title="${t('Listen')}">${SPEAKER_ICON}</button>
               </div>` : ''}
           </div>` : ''}
       </div>
       ${revealed ? `
         <div class="review-grades">
           ${GRADES.map((g, i) => `
-            <button type="button" class="review-grade ${g}" data-grade="${g}" title="Key ${i + 1}">
-              <span>${GRADE_LABELS[g]}</span>
+            <button type="button" class="review-grade ${g}" data-grade="${g}" title="${t('Key {n}', { n: i + 1 })}">
+              <span>${t(GRADE_LABELS[g])}</span>
               <small>${escapeHtml(intervalLabel(card.srs, g))}</small>
             </button>`).join('')}
         </div>` : `
-        <button type="button" class="btn-primary" data-reveal>Show answer</button>`}
+        <button type="button" class="btn-primary" data-reveal>${t('Show answer')}</button>`}
       <div class="review-footer">
-        <button type="button" class="lesson-link" data-delete>Remove this word</button>
-        <span class="review-keys">Space: show · 1–4: grade</span>
+        <button type="button" class="lesson-link" data-delete>${t('Remove this word')}</button>
+        <span class="review-keys">${t('Space: show · 1–4: grade')}</span>
       </div>`;
   }
 
@@ -139,9 +140,9 @@ export function initReview(root, badgeEl, { speak, onPracticeDay, getLang = () =
     root.innerHTML = `
       <div class="review-empty">
         <div class="review-empty-icon">🎉</div>
-        <p>Review done — ${reviewed} card${reviewed === 1 ? '' : 's'}.</p>
-        ${countedDay ? '<p class="lesson-hint">This review counts toward your daily streak. 🔥</p>' : ''}
-        <button type="button" class="btn-secondary" data-review-close>Back</button>
+        <p>${reviewed === 1 ? t('Review done — 1 card.') : t('Review done — {n} cards.', { n: reviewed })}</p>
+        ${countedDay ? `<p class="lesson-hint">${t('This review counts toward your daily streak. 🔥')}</p>` : ''}
+        <button type="button" class="btn-secondary" data-review-close>${t('Back')}</button>
       </div>`;
   }
 
@@ -207,7 +208,7 @@ export function initReview(root, badgeEl, { speak, onPracticeDay, getLang = () =
     if (el.dataset.grade) return grade(el.dataset.grade);
     if (el.dataset.delete !== undefined) {
       const card = session.queue[session.index];
-      if (!window.confirm(`Remove "${displayTerm(card)}" from your vocabulary?`)) return;
+      if (!window.confirm(t('Remove "{word}" from your vocabulary?', { word: displayTerm(card) }))) return;
       await deleteWord(card.word).catch(err => console.error('review: delete failed', err));
       session.queue = session.queue.filter((c, i) => i <= session.index || c.word !== card.word);
       session.queue.splice(session.index, 1);
