@@ -2043,3 +2043,17 @@ body {
 }
 .scorecard-q { font-weight: 600; margin-bottom: 2px; }
 .scorecard-a { display: flex; gap: 8px; align-items: flex-start; margin-top: 4px; }
+
+/* ── Backup box (History tab) ────────────────────── */
+.backup-box {
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.backup-title { font-weight: 700; font-size: 0.9rem; margin-bottom: 4px; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.backup-import { display: inline-flex; align-items: center; }
+.backup-import input { display: none; }
+.backup-status { margin-top: 8px; font-size: 0.82rem; color: var(--text-2); }
+.backup-status:empty { display: none; }

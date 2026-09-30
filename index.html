@@ -177,6 +177,18 @@
 
           <div id="setup-tab-history" class="setup-tab hidden">
             <div id="history-list" class="history-list"></div>
+            <div class="backup-box">
+              <div class="backup-title">Your progress</div>
+              <p class="lesson-hint">Sessions, vocabulary, reviews and streak live only in this browser. Export a backup to keep it safe or move it to another device. Your API key is never included.</p>
+              <div class="backup-actions">
+                <button type="button" class="btn-secondary" id="btn-export">Export backup</button>
+                <label class="btn-secondary backup-import">
+                  Import backup
+                  <input type="file" id="import-file" accept="application/json,.json" />
+                </label>
+              </div>
+              <div id="backup-status" class="backup-status" aria-live="polite"></div>
+            </div>
           </div>
 
           <div id="setup-tab-challenge" class="setup-tab hidden">

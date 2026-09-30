@@ -222,6 +222,10 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the tests and the production bu
 
 A day counts when you finish a voice session with at least 3 turns or 5 minutes, or review at least 5 words. The grid shows your current run of consecutive days; missing a day resets it, and after 21 days in a row the challenge is completed and a new run starts. Days are local calendar dates, so practicing twice in one day counts once.
 
+## Backup
+
+Everything lives in the browser, so the **History** tab has **Export backup** (a JSON file with sessions, vocabulary and review state, streak and settings) and **Import backup** (merges into this browser; records with the same id are replaced). The API key is never exported.
+
 ## Privacy
 
 - **Everything sensitive lives on your machine.** Sessions, vocabulary, challenge progress and the API key are stored in your browser via IndexedDB.

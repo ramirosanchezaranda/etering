@@ -285,3 +285,42 @@ export async function getSetting(key) {
   const result = await get('settings', key);
   return result?.value ?? null;
 }
+
+// ── Backup (export / import) ─────────────────────────
+
+const BACKUP_STORES = ['sessions', 'vocabulary', 'errors', 'exercises', 'challenge_days', 'settings'];
+// Key each record must carry (null = auto-increment store, key optional).
+const BACKUP_KEYS = { sessions: null, vocabulary: 'word', errors: null, exercises: 'id', challenge_days: 'id', settings: 'key' };
+// Secrets never leave the device (the encryption key is per device anyway).
+const PRIVATE_SETTINGS = new Set(['groq_api_key']);
+
+/** Everything the student has built up, as a plain JSON-able object. */
+export async function exportAll() {
+  const stores = {};
+  for (const name of BACKUP_STORES) {
+    const rows = await getAll(name);
+    stores[name] = name === 'settings' ? rows.filter(r => !PRIVATE_SETTINGS.has(r.key)) : rows;
+  }
+  return { app: 'eterIng', version: 1, exportedAt: new Date().toISOString(), stores };
+}
+
+/**
+ * Merge a backup into this browser. Records with the same key are replaced;
+ * everything else is kept. Returns the number of records written per store.
+ */
+export async function importAll(backup) {
+  if (!backup || backup.app !== 'eterIng' || typeof backup.stores !== 'object') {
+    throw new Error("This file isn't an eterIng backup.");
+  }
+  const counts = {};
+  for (const name of BACKUP_STORES) {
+    const rows = Array.isArray(backup.stores[name]) ? backup.stores[name] : [];
+    const key = BACKUP_KEYS[name];
+    const valid = rows.filter(r => r && typeof r === 'object'
+      && (!key || (typeof r[key] === 'string' || typeof r[key] === 'number'))
+      && !(name === 'settings' && PRIVATE_SETTINGS.has(r.key)));
+    if (valid.length) await putMany(name, valid);
+    counts[name] = valid.length;
+  }
+  return counts;
+}

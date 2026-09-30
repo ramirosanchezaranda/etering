@@ -4,7 +4,7 @@ import { initAudio, startRecording, stopRecording, isRecording, transcribe, rele
 import { initChat, sendMessage, parseResponse, generateSummary, resetChat, setChatConfig, getHistory } from './chat.js';
 import { initTTS, speak, speakMixed, setTtsLanguage, stop as stopTTS } from './tts.js';
 import { startSession, addExchange, endSession, addSessionTransition } from './session.js';
-import { saveSession, saveExercises, saveErrors, upsertWord, setSetting, getSetting, recordPracticeDay } from './db.js';
+import { saveSession, saveExercises, saveErrors, upsertWord, setSetting, getSetting, recordPracticeDay, exportAll, importAll } from './db.js';
 import { toDateKey, sessionQualifies } from './domain/streak.js';
 import { createSessionMachine } from './core/session-machine.js';
 import { createTurnOrchestrator } from './core/turn-orchestrator.js';
@@ -301,6 +301,45 @@ function applyTargetLanguage(code) {
   updateGuidanceNote();
 }
 
+// ── Backup (export / import) ─────────────────────────
+function initBackup() {
+  const status = document.getElementById('backup-status');
+  const fileInput = document.getElementById('import-file');
+
+  document.getElementById('btn-export')?.addEventListener('click', async () => {
+    try {
+      const data = await exportAll();
+      const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `etering-backup-${toDateKey()}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const n = data.stores.sessions.length;
+      status.textContent = `Backup saved: ${n} session${n === 1 ? '' : 's'}, ${data.stores.vocabulary.length} words.`;
+    } catch (err) {
+      console.error('Export failed', err);
+      status.textContent = 'Export failed. Try again.';
+    }
+  });
+
+  fileInput?.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    try {
+      const counts = await importAll(JSON.parse(await file.text()));
+      const total = Object.values(counts).reduce((a, b) => a + b, 0);
+      status.textContent = `Imported ${total} records (${counts.sessions} sessions, ${counts.vocabulary} words). Reloading…`;
+      setTimeout(() => window.location.reload(), 1200);
+    } catch (err) {
+      console.error('Import failed', err);
+      status.textContent = err instanceof SyntaxError ? "That file isn't valid JSON." : err.message || 'Import failed.';
+    }
+  });
+}
+
 // ── Screen management ────────────────────────────────
 function showScreen(screen) {
   [setupScreen, chatScreen, summaryScreen].forEach(s => s.classList.remove('active'));
@@ -441,6 +480,8 @@ async function init() {
     getLang: () => targetLang,
     onWordSaved: () => review?.updateBadge(),
   });
+
+  initBackup();
 
   btnStart.addEventListener('click', () => handleStart());
   btnEndSession.addEventListener('click', handleEndSession);
