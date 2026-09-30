@@ -1937,3 +1937,34 @@ body {
   font-weight: 500;
   color: var(--accent);
 }
+
+/* ── "Say it" pronunciation practice ─────────────── */
+.practice-btn { margin-left: 6px; }
+.practice-btn.recording {
+  border-color: var(--error);
+  color: var(--error);
+  background: var(--error-soft);
+  animation: practice-pulse 1.2s ease-in-out infinite;
+}
+@keyframes practice-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--error-soft); }
+  50% { box-shadow: 0 0 0 5px var(--error-soft); }
+}
+.practice-result:empty { display: none; }
+.practice-result {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+.practice-score strong { font-size: 1rem; margin-right: 4px; }
+.practice-score.great strong { color: var(--success); }
+.practice-score.good strong { color: var(--accent); }
+.practice-score.low strong { color: var(--error); }
+.practice-words { margin: 4px 0; }
+.pw-ok { color: var(--success); }
+.pw-miss { color: var(--error); text-decoration: underline wavy; text-underline-offset: 3px; }
+.practice-heard { color: var(--text-dim); font-size: 0.78rem; font-style: italic; }
+.practice-error { color: var(--error); }

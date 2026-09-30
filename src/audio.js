@@ -88,14 +88,19 @@ export function setSpeechLanguage(code, locale, { autoDetect = false } = {}) {
   speechLocale = locale;
 }
 
-/** Send audio to backend for STT (raw bytes, not base64) */
-export async function transcribe(audioData) {
+/**
+ * Send audio to backend for STT (raw bytes, not base64).
+ * `language` overrides the session setting (e.g. force the target language
+ * when the student is repeating a target phrase).
+ */
+export async function transcribe(audioData, { language } = {}) {
   const headers = {
     'Content-Type': 'application/octet-stream',
     'X-Audio-Type': audioData.mimeType || 'audio/webm',
   };
   if (apiKey) headers['X-Api-Key'] = apiKey;
-  if (sttLanguage) headers['X-Stt-Language'] = sttLanguage;
+  const lang = language ?? sttLanguage;
+  if (lang) headers['X-Stt-Language'] = lang;
 
   const res = await fetch('/api/stt', {
     method: 'POST',

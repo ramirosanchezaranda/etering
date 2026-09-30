@@ -18,6 +18,8 @@ import { initReview } from './ui/review.js';
 import { initWork } from './ui/work.js';
 import { getRole, getScenario } from './work/catalog.js';
 import { extractPartialReply } from './domain/stream.js';
+import { scoreAttempt } from './domain/pronunciation.js';
+import { escapeHtml } from './ui/messages.js';
 import { englishWelcome } from './welcome.js';
 import { SESSION_KICKOFF } from './prompts.js';
 import { LANGUAGES, getLanguage, resolveGuidance } from './languages.js';
@@ -455,6 +457,11 @@ async function init() {
     document.querySelector('.setup-card')?.classList.remove('wide');
   });
 
+  messagesEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-practice]');
+    if (btn) togglePractice(btn);
+  });
+
   textInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -593,7 +600,7 @@ async function handleStart(options = {}) {
 
 // ── Recording (PTT) ─────────────────────────────────
 async function handleRecordStart() {
-  if (isProcessing) return;
+  if (isProcessing || practice) return;
   if (!useWebSpeech && !audioReady) return;
 
   ensureTurnInputReady('voice');
@@ -723,6 +730,86 @@ async function handleRecordStop() {
       }
       isProcessing = false;
     }
+  }
+}
+
+// ── "Say it" pronunciation practice ──────────────────
+// Click to record, click again (or wait) to stop; the transcript is compared
+// with the phrase and each word is marked as heard or missed.
+const MAX_PRACTICE_MS = 20_000;
+let practice = null; // { btn, target, resultEl, webPromise, timer }
+
+async function togglePractice(btn) {
+  if (practice) {
+    if (practice.btn === btn) await finishPractice();
+    return;
+  }
+  if (isProcessing || isRecording() || isWebSpeechListening()) return;
+
+  const resultEl = btn.nextElementSibling?.classList.contains('practice-result') ? btn.nextElementSibling : null;
+  stopTTS();
+
+  if (!useWebSpeech && !audioReady) {
+    try {
+      await initAudio();
+      audioReady = true;
+    } catch {
+      if (isWebSpeechSupported()) {
+        useWebSpeech = true;
+      } else {
+        if (resultEl) resultEl.innerHTML = '<span class="practice-error">Microphone not available.</span>';
+        return;
+      }
+    }
+  }
+
+  practice = { btn, target: btn.dataset.text || '', resultEl };
+  btn.classList.add('recording');
+  btn.querySelector('span').textContent = 'Stop';
+  if (useWebSpeech) practice.webPromise = startWebSpeech();
+  else startRecording();
+  practice.timer = setTimeout(finishPractice, MAX_PRACTICE_MS);
+}
+
+async function finishPractice() {
+  const current = practice;
+  if (!current) return;
+  practice = null;
+  clearTimeout(current.timer);
+
+  const { btn, target, resultEl } = current;
+  btn.classList.remove('recording');
+  btn.querySelector('span').textContent = 'Checking…';
+  btn.disabled = true;
+
+  try {
+    let heard = '';
+    if (useWebSpeech) {
+      stopWebSpeech();
+      heard = await current.webPromise;
+    } else {
+      const audio = await stopRecording();
+      // Force the target language: the student is repeating a target phrase.
+      heard = audio ? await transcribe(audio, { language: targetLang }) : '';
+    }
+
+    if (!resultEl) return;
+    if (!heard) {
+      resultEl.innerHTML = '<span class="practice-error">I didn\'t catch anything — try again a bit louder.</span>';
+      return;
+    }
+    const result = scoreAttempt(target, heard, targetLang);
+    const tone = result.score >= 90 ? 'great' : result.score >= 70 ? 'good' : 'low';
+    resultEl.innerHTML = `
+      <div class="practice-score ${tone}"><strong>${result.score}%</strong> ${escapeHtml(result.label)}</div>
+      <div class="practice-words">${result.words.map(w => `<span class="${w.ok ? 'pw-ok' : 'pw-miss'}">${escapeHtml(w.text)}</span>`).join(targetLang === 'ja' ? '' : ' ')}</div>
+      <div class="practice-heard">Heard: “${escapeHtml(result.heard)}”</div>`;
+  } catch (err) {
+    console.error('Practice error:', err);
+    if (resultEl) resultEl.innerHTML = `<span class="practice-error">${escapeHtml(err.message || 'Could not check your recording.')}</span>`;
+  } finally {
+    btn.disabled = false;
+    btn.querySelector('span').textContent = 'Say it again';
   }
 }
 
