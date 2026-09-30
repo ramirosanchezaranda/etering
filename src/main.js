@@ -1,7 +1,7 @@
 // ── eterIng — Main entry point ───────────────────────
 
 import { initAudio, startRecording, stopRecording, isRecording, transcribe, releaseAudio, setAudioApiKey, isWebSpeechSupported, startWebSpeech, stopWebSpeech, isWebSpeechListening, setSpeechLanguage } from './audio.js';
-import { initChat, sendMessage, parseResponse, generateSummary, resetChat, setChatConfig } from './chat.js';
+import { initChat, sendMessage, parseResponse, generateSummary, resetChat, setChatConfig, getHistory } from './chat.js';
 import { initTTS, speak, speakMixed, setTtsLanguage, stop as stopTTS } from './tts.js';
 import { startSession, addExchange, endSession, addSessionTransition } from './session.js';
 import { saveSession, saveExercises, saveErrors, upsertWord, setSetting, getSetting, recordPracticeDay } from './db.js';
@@ -12,11 +12,12 @@ import { encryptSecret, decryptSecret } from './core/secret-store.js';
 import { renderHistory } from './ui/history.js';
 import { renderChallenge } from './ui/challenge.js';
 import { renderAssistantMessage } from './ui/messages.js';
-import { renderSummary as renderSummaryView } from './ui/summary.js';
+import { renderSummary as renderSummaryView, renderInterviewScorecard } from './ui/summary.js';
 import { initLessons } from './ui/lessons.js';
 import { initReview } from './ui/review.js';
 import { initWork } from './ui/work.js';
 import { getRole, getScenario } from './work/catalog.js';
+import { evaluateInterview } from './work/service.js';
 import { extractPartialReply } from './domain/stream.js';
 import { scoreAttempt } from './domain/pronunciation.js';
 import { escapeHtml } from './ui/messages.js';
@@ -425,10 +426,10 @@ async function init() {
     getLevel: () => levelSelect.value,
     getLang: () => targetLang,
     onWordSaved: () => review?.updateBadge(),
-    startScenario: ({ role, scenario, stack, context }) => handleStart({
+    startScenario: ({ role, scenario, stack, context, jobDescription, cv }) => handleStart({
       mode: 'work',
       topic: context,
-      work: { role, scenario, stack },
+      work: { role, scenario, stack, jobDescription, cv },
       title: `${getScenario(scenario).title} · ${getRole(role).label}${context ? ` — ${context}` : ''}`,
     }),
   });
@@ -992,9 +993,16 @@ async function handleEndSession() {
   summaryContent.innerHTML = '<p style="text-align:center;color:var(--text-dim)">Generating summary...</p>';
   showScreen(summaryScreen);
 
+  // Scored mock interviews also get a scorecard, generated alongside the summary.
+  const evaluationPromise = getScenario(sessionData.work?.scenario).scored && sessionData.work
+    ? evaluateInterview({ history: getHistory(), work: sessionData.work, lang: sessionData.lang })
+      .catch((err) => { console.warn('Interview evaluation failed', err); return null; })
+    : Promise.resolve(null);
+
   try {
     const summaryResult = await turnOrchestrator.runSummary(generateSummary);
     const summary = summaryResult.summary;
+    sessionData.evaluation = await evaluationPromise;
 
     await saveSession({ ...sessionData, summary });
     await saveExercises(sessionData.exercises || []);
@@ -1035,7 +1043,9 @@ async function handleEndSession() {
     renderSummary(summary, sessionData);
   } catch (err) {
     console.error('Summary error:', err);
-    summaryContent.innerHTML = '<p style="text-align:center;color:var(--text-dim)">Couldn\'t generate summary, but your session was saved.</p>';
+    sessionData.evaluation = await evaluationPromise;
+    summaryContent.innerHTML = renderInterviewScorecard(sessionData.evaluation)
+      + '<p style="text-align:center;color:var(--text-dim)">Couldn\'t generate summary, but your session was saved.</p>';
     await saveSession(sessionData);
     await recordSessionPractice(sessionData);
 

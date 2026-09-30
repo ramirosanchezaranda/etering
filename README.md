@@ -91,9 +91,11 @@ For developers, data people and ops engineers who need the language at work. Pic
 
 | Tool | What it does |
 | --- | --- |
-| **Speak** | Voice sessions in work scenarios: **daily stand-up**, **tech interview**, **code review**, **explain to non-tech**, **incident / on-call**, **sprint planning** and **pair programming**. The tutor stays in character (team lead, interviewer, reviewer, PM, incident commander…) and every turn gives you a phrase you could say next, with vocabulary from your role. Add optional context ("we're migrating to Next.js") to shape the situation. Uses the selected language and "Tutor speaks" setting, and counts toward your streak like any session. |
+| **Speak** | Voice sessions in work scenarios: **daily stand-up**, **tech interview**, **mock interview (scored)**, **code review**, **explain to non-tech**, **incident / on-call**, **sprint planning** and **pair programming**. The tutor stays in character (team lead, interviewer, reviewer, PM, incident commander…) and every turn gives you a phrase you could say next, with vocabulary from your role. Add optional context ("we're migrating to Next.js") to shape the situation. Uses the selected language and "Tutor speaks" setting, and counts toward your streak like any session. |
 | **Write** | Paste a Slack message, stand-up update, PR description, commit message, bug report or stakeholder email — in English, Spanish or a mix — and get the version a native colleague would write, the main changes explained in Spanish, and reusable phrases you can save to Review. |
 | **Say it right** | Tech words Spanish speakers often mispronounce (cache, queue, width, SQL, Kubernetes, Azure…), with a Spanish-style respelling, IPA and the usual mistake; your role's terms come first. Listen and save the tricky ones to Review. (English only.) |
+
+**Mock interview (scored)** asks exactly six questions (intro, STAR, a concept to explain, a past project, a trade-off, motivation) and, when you end the session, shows a scorecard: overall /10, clarity / structure / vocabulary / fluency / relevance /5, strengths, what to improve and stronger versions of your two weakest answers. Paste the **job description** and your **CV** (optional, stored only in the browser) and both interview scenarios ask about your real experience.
 
 Roles, scenarios and terms live in `src/work/catalog.js`, so adding a scenario or a role is a data change.
 

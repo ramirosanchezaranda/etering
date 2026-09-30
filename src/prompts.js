@@ -315,13 +315,17 @@ function workBlock(work, topic, L) {
   const scenario = getScenario(work?.scenario);
   const stack = work?.stack ? `\nTHEIR STACK / TOOLS: ${work.stack}. Mention these tools naturally.` : '';
   const context = topic ? `\nEXTRA CONTEXT FROM THE STUDENT: "${topic}". Build the situation around it.` : '';
+  const job = work?.jobDescription
+    ? `\nJOB DESCRIPTION (tailor the questions and sample answers to it):\n<<<\n${work.jobDescription}\n>>>` : '';
+  const cv = work?.cv
+    ? `\nTHE STUDENT'S CV / EXPERIENCE (ask about their real experience; sample answers may use these facts, never invent new ones):\n<<<\n${work.cv}\n>>>` : '';
 
   return `You are a ${L.name} practice partner in eterIng for people who work in tech. The student works as a ${role.label} and wants to handle real work situations in ${L.name}.
 
 SCENARIO: ${scenario.title}. You play ${scenario.aiRole}.
 ${scenario.instructions}
 
-THEIR WORK: ${role.label} — ${role.focus}.${stack}${context}
+THEIR WORK: ${role.label} — ${role.focus}.${stack}${context}${job}${cv}
 
 HOW THIS MODE WORKS:
 - "reply" is what YOUR character says in the scenario (stay in character, 2-3 sentences, realistic workplace tone).

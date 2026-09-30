@@ -20,3 +20,34 @@ export function normalizeWritingFeedback(raw) {
       .slice(0, 6),
   };
 }
+
+export const INTERVIEW_DIMENSIONS = ['clarity', 'structure', 'vocabulary', 'fluency', 'relevance'];
+
+function clampInt(value, min, max) {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null;
+}
+
+function textList(value, max) {
+  return (Array.isArray(value) ? value : []).map(text).filter(Boolean).slice(0, max);
+}
+
+export function normalizeInterviewEvaluation(raw) {
+  const scores = {};
+  for (const d of INTERVIEW_DIMENSIONS) scores[d] = clampInt(raw?.scores?.[d], 1, 5);
+  return {
+    overall: clampInt(raw?.overall, 1, 10),
+    verdict_es: text(raw?.verdict_es || raw?.verdict),
+    scores,
+    strengths_es: textList(raw?.strengths_es || raw?.strengths, 4),
+    improvements_es: textList(raw?.improvements_es || raw?.improvements, 4),
+    rewrites: (Array.isArray(raw?.rewrites) ? raw.rewrites : [])
+      .map(r => ({
+        question: text(r?.question),
+        answer_summary_es: text(r?.answer_summary_es),
+        stronger_answer: text(r?.stronger_answer),
+      }))
+      .filter(r => r.stronger_answer)
+      .slice(0, 3),
+  };
+}

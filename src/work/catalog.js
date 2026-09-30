@@ -37,6 +37,12 @@ export const SCENARIOS = [
     instructions: `Conduct a realistic job interview for this role. Alternate behavioral questions (answered with the STAR structure: situation, task, action, result) with technical questions where they must EXPLAIN a concept, a past project or a trade-off out loud. Never ask them to write code. Sample answers are what a strong candidate would say, using real vocabulary from the role.`,
   },
   {
+    id: 'mock_interview', title: 'Mock interview (scored)', icon: '🎯', scored: true,
+    description: 'Six questions like a real interview, then a scorecard with feedback.',
+    aiRole: 'the hiring manager running a real interview for this job',
+    instructions: `Run a realistic interview of EXACTLY 6 questions, one per turn, and start each question with "Question N of 6:". Order: 1) introduce yourself / background, 2) a behavioral question (STAR), 3) a technical concept to explain out loud, 4) a past project or a hard problem they solved, 5) a trade-off or a disagreement with a teammate, 6) why this job / do you have questions for us. React to each answer in ONE neutral sentence, like a real interviewer: do not grade or correct during the interview. After their 6th answer, thank them and tell them to press "End" to see their scorecard. Sample answers (echo_phrase, pause_repeat) show how a strong candidate would answer the CURRENT question.`,
+  },
+  {
     id: 'code_review', title: 'Code review', icon: '🔍',
     description: 'Give and receive feedback on a pull request, politely.',
     aiRole: 'a senior teammate reviewing a pull request with the student',

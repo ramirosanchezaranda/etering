@@ -66,3 +66,41 @@ test('writing feedback normalizer keeps useful items only', () => {
   assert.deepEqual(fb.phrases.map(p => p.text), ['Fix … on …', 'Steps to reproduce']);
   assert.equal(normalizeWritingFeedback(null).improved, '');
 });
+
+import { buildInterviewEvaluationMessages } from '../src/work/prompts.js';
+import { normalizeInterviewEvaluation } from '../src/domain/work-contracts.js';
+
+test('mock interview is a scored scenario with job and CV context', () => {
+  assert.equal(getScenario('mock_interview').scored, true);
+  const p = buildSystemPrompt('intermediate', '', 'work', {
+    work: { role: 'backend', scenario: 'mock_interview', jobDescription: 'Senior Go engineer at Acme', cv: '5 years building payment APIs' },
+  });
+  assert.match(p, /EXACTLY 6 questions/);
+  assert.match(p, /Senior Go engineer at Acme/);
+  assert.match(p, /5 years building payment APIs/);
+  const plain = buildSystemPrompt('intermediate', '', 'work', { work: { role: 'backend', scenario: 'standup' } });
+  assert.doesNotMatch(plain, /JOB DESCRIPTION|CV \//);
+});
+
+test('interview evaluation prompt contains the transcript', () => {
+  const [, user] = buildInterviewEvaluationMessages({
+    history: [{ role: 'assistant', content: 'Question 1 of 6: tell me about yourself' }, { role: 'user', content: 'I am backend dev' }],
+    role: getRole('backend'),
+  });
+  assert.match(user.content, /Interviewer: Question 1 of 6/);
+  assert.match(user.content, /Candidate: I am backend dev/);
+});
+
+test('interview evaluation normalizer clamps scores and keeps rewrites with an answer', () => {
+  const ev = normalizeInterviewEvaluation({
+    overall: 14,
+    scores: { clarity: 0, structure: '3', vocabulary: 4.6, fluency: 'x' },
+    strengths_es: ['Buen ejemplo', ''],
+    rewrites: [{ question: 'Q', stronger_answer: 'A better answer.' }, { question: 'Q2' }],
+  });
+  assert.equal(ev.overall, 10);
+  assert.deepEqual(ev.scores, { clarity: 1, structure: 3, vocabulary: 5, fluency: null, relevance: null });
+  assert.deepEqual(ev.strengths_es, ['Buen ejemplo']);
+  assert.equal(ev.rewrites.length, 1);
+  assert.equal(normalizeInterviewEvaluation(null).overall, null);
+});

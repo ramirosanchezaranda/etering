@@ -9,6 +9,8 @@ import { ROLES, SCENARIOS, WRITING_TYPES, getRole, getWritingType, termsForRole 
 import { improveWriting, MAX_DRAFT_CHARS } from '../work/service.js';
 import { getSetting, setSetting, upsertWord } from '../db.js';
 
+export const MAX_CONTEXT_CHARS = 3000;
+
 const PLAY_ICON = '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>';
 
 function speakButton(text) {
@@ -44,6 +46,18 @@ function shell() {
         <label for="work-context">Context (optional)</label>
         <input id="work-context" type="text" placeholder="e.g. we're migrating the app to Next.js" />
       </div>
+      <details class="work-details" id="work-details">
+        <summary>Job description &amp; CV <span class="lesson-note">(optional — tailors the interviews)</span></summary>
+        <div class="setup-field">
+          <label for="work-jd">Job description</label>
+          <textarea id="work-jd" class="work-draft" rows="4" maxlength="${MAX_CONTEXT_CHARS}" placeholder="Paste the job posting you're applying to"></textarea>
+        </div>
+        <div class="setup-field">
+          <label for="work-cv">Your CV / experience</label>
+          <textarea id="work-cv" class="work-draft" rows="4" maxlength="${MAX_CONTEXT_CHARS}" placeholder="Paste your CV or a few lines about your experience"></textarea>
+        </div>
+        <p class="lesson-note">Stored only in this browser. Sent to the model only when you start an interview.</p>
+      </details>
       <div class="work-scenarios">
         ${SCENARIOS.map(s => `
           <button type="button" class="work-scenario" data-scenario="${s.id}">
@@ -131,7 +145,7 @@ function renderTerms(roleId, lang) {
  *   speak: (text: string) => void,
  *   getLevel: () => string,
  *   getLang: () => string,
- *   startScenario: (opts: { role: string, scenario: string, stack: string, context: string }) => void,
+ *   startScenario: (opts: { role: string, scenario: string, stack: string, context: string, jobDescription: string, cv: string }) => void,
  *   onWordSaved?: () => void,
  * }} deps
  */
@@ -166,6 +180,19 @@ export function initWork(root, { speak, getLevel, getLang, startScenario, onWord
   })();
 
   stackInput.addEventListener('change', () => setSetting('work_stack', stackInput.value.trim()).catch(() => {}));
+  const jdInput = $('#work-jd');
+  const cvInput = $('#work-cv');
+  jdInput.addEventListener('change', () => setSetting('work_jd', jdInput.value.trim()).catch(() => {}));
+  cvInput.addEventListener('change', () => setSetting('work_cv', cvInput.value.trim()).catch(() => {}));
+  (async () => {
+    try {
+      jdInput.value = await getSetting('work_jd') || '';
+      cvInput.value = await getSetting('work_cv') || '';
+      if (jdInput.value || cvInput.value) $('#work-details').open = true;
+    } catch {
+      // settings unavailable — fields stay empty
+    }
+  })();
 
   async function improve() {
     const text = draft.value.trim();
@@ -206,7 +233,16 @@ export function initWork(root, { speak, getLevel, getLang, startScenario, onWord
       return;
     }
     if (el.dataset.scenario) {
-      startScenario({ role, scenario: el.dataset.scenario, stack: stackInput.value.trim(), context: contextInput.value.trim() });
+      const interview = el.dataset.scenario.includes('interview');
+      startScenario({
+        role,
+        scenario: el.dataset.scenario,
+        stack: stackInput.value.trim(),
+        context: contextInput.value.trim(),
+        // Job/CV context only matters (and is only sent) for interviews.
+        jobDescription: interview ? jdInput.value.trim().slice(0, MAX_CONTEXT_CHARS) : '',
+        cv: interview ? cvInput.value.trim().slice(0, MAX_CONTEXT_CHARS) : '',
+      });
       return;
     }
     if (el.dataset.wtype) {
