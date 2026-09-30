@@ -4,7 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#f0ebe4" />
-    <title>eterIng — Learn English with AI</title>
+    <title>eterIng — Learn languages with AI</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -78,7 +82,6 @@
                 <optgroup label="Groq (cloud)">
                   <option value="llama-3.3-70b-versatile">Llama 3.3 70B (recommended)</option>
                   <option value="llama-3.1-8b-instant">Llama 3.1 8B (fast)</option>
-                  <option value="gemma2-9b-it">Gemma 2 9B</option>
                 </optgroup>
                 <optgroup label="Local (LM Studio / Ollama)">
                   <option value="qwen2.5-7b-instruct">Qwen 2.5 7B Instruct</option>
@@ -111,19 +114,88 @@
       </div>
 
       <!-- Setup screen -->
+      <div id="offline-banner" class="offline-banner hidden" role="status">You're offline — Review, History and saved lessons still work. Sessions and new lessons need internet.</div>
+
       <div id="setup-screen" class="screen active">
         <div class="setup-card">
           <h2>Welcome to eterIng</h2>
-          <p class="subtitle">Practice English by listening, repeating, and absorbing — not studying grammar.</p>
+          <p class="subtitle" id="setup-subtitle">Practice English by listening, repeating, and absorbing — not studying grammar.</p>
 
           <div class="setup-nav" id="setup-nav">
             <button type="button" data-tab="practice" class="active">Practice</button>
+            <button type="button" data-tab="tech">Tech</button>
+            <button type="button" data-tab="lessons">Lessons</button>
+            <button type="button" data-tab="review">Review <span id="review-badge" class="tab-badge hidden"></span></button>
             <button type="button" data-tab="history">History</button>
             <button type="button" data-tab="challenge">21-Day</button>
           </div>
 
+          <div id="setup-tab-tech" class="setup-tab hidden"></div>
+
+          <div id="setup-tab-lessons" class="setup-tab hidden">
+            <div class="lesson-tools" role="tablist">
+              <button type="button" data-tool="tiny" class="active">Tiny Lesson</button>
+              <button type="button" data-tool="slang">Slang Hang</button>
+              <button type="button" data-tool="cam">Word Cam</button>
+            </div>
+
+            <div class="lesson-panel" data-panel="tiny">
+              <p class="lesson-hint">Describe a real situation and get the words, phrases and tips you need for it.</p>
+              <div class="setup-field">
+                <label for="tiny-situation">Situation</label>
+                <input id="tiny-situation" type="text" placeholder="e.g. reservar mesa para cuatro, perdí mi pasaporte..." />
+              </div>
+              <div class="lesson-chips">
+                <button type="button" class="lesson-chip" data-situation="Book a table for four at a restaurant">🍽️ Book a table</button>
+                <button type="button" class="lesson-chip" data-situation="Report a lost passport at the police station">🛂 Lost passport</button>
+                <button type="button" class="lesson-chip" data-situation="Check in at a hotel and ask about breakfast">🏨 Hotel check-in</button>
+                <button type="button" class="lesson-chip" data-situation="Explain my symptoms at a pharmacy">💊 Pharmacy</button>
+              </div>
+              <button id="btn-tiny" type="button" class="btn-primary">Create lesson</button>
+              <div id="tiny-output" class="lesson-output" aria-live="polite"></div>
+              <div id="tiny-saved" class="tiny-saved"></div>
+            </div>
+
+            <div class="lesson-panel hidden" data-panel="slang">
+              <p class="lesson-hint">Read a real conversation between native speakers, one message at a time, and learn the slang they use.</p>
+              <div class="setup-field">
+                <label for="slang-setting">Scene (optional)</label>
+                <input id="slang-setting" type="text" placeholder="e.g. friends planning a weekend trip" />
+              </div>
+              <button id="btn-slang" type="button" class="btn-primary">Start conversation</button>
+              <div id="slang-output" class="lesson-output" aria-live="polite"></div>
+            </div>
+
+            <div class="lesson-panel hidden" data-panel="cam">
+              <p class="lesson-hint">Take a photo of what's around you and learn the words for what's in it.</p>
+              <label class="cam-picker">
+                <input id="cam-file" type="file" accept="image/*" capture="environment" />
+                <span>📷 Take or choose a photo</span>
+              </label>
+              <img id="cam-preview" class="cam-preview hidden" alt="Your photo" />
+              <button id="btn-cam" type="button" class="btn-primary">Choose a photo</button>
+              <div id="cam-output" class="lesson-output" aria-live="polite"></div>
+            </div>
+          </div>
+
+          <div id="setup-tab-review" class="setup-tab hidden">
+            <div id="review-root" class="review-root"></div>
+          </div>
+
           <div id="setup-tab-history" class="setup-tab hidden">
             <div id="history-list" class="history-list"></div>
+            <div class="backup-box">
+              <div class="backup-title">Your progress</div>
+              <p class="lesson-hint">Sessions, vocabulary, reviews and streak live only in this browser. Export a backup to keep it safe or move it to another device. Your API key is never included.</p>
+              <div class="backup-actions">
+                <button type="button" class="btn-secondary" id="btn-export">Export backup</button>
+                <label class="btn-secondary backup-import">
+                  Import backup
+                  <input type="file" id="import-file" accept="application/json,.json" />
+                </label>
+              </div>
+              <div id="backup-status" class="backup-status" aria-live="polite"></div>
+            </div>
           </div>
 
           <div id="setup-tab-challenge" class="setup-tab hidden">
@@ -166,6 +238,25 @@
             </div>
           </div>
 
+          <div class="setup-row">
+            <div class="setup-field">
+              <label for="target-lang">Language</label>
+              <select id="target-lang">
+                <option value="en">🇺🇸 English</option>
+                <option value="fr">🇫🇷 Français</option>
+                <option value="ja">🇯🇵 日本語</option>
+              </select>
+            </div>
+            <div class="setup-field">
+              <label for="guidance">Tutor speaks</label>
+              <select id="guidance">
+                <option value="auto">Auto</option>
+                <option value="guided">Spanish first</option>
+                <option value="immersion">Only the language</option>
+              </select>
+            </div>
+          </div>
+          <p class="setup-note" id="guidance-note"></p>
           <div class="setup-field">
             <label for="user-level">Your level</label>
             <select id="user-level">
@@ -196,7 +287,7 @@
           <div id="recording-indicator" class="recording-indicator hidden">
             <span class="pulse"></span> Listening...
           </div>
-          <input id="text-input" type="text" placeholder="Or type in English..." />
+          <input id="text-input" type="text" placeholder="Type here…" />
           <button id="btn-send" class="btn-send" title="Send">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
               <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>

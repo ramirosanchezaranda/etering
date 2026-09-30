@@ -1,51 +1,46 @@
-// ── 21-Day challenge tab — progress grid ────────────────────────────────────
-import { getChallengeDays } from '../db.js';
-
-const CHALLENGE_ID = 'default_21_day';
-const TOTAL_DAYS = 21;
-
-function byDayNumber(a, b) {
-  return (Number(a.dayNumber) || 0) - (Number(b.dayNumber) || 0);
-}
+// ── 21-Day challenge tab — streak grid based on calendar days ───────────────
+import { getPracticeDates } from '../db.js';
+import { CHALLENGE_DAYS, computeStreak, challengeProgress, toDateKey } from '../domain/streak.js';
 
 /**
- * Render a 21-day grid highlighting completed days and today's day.
+ * Render the 21-day grid: filled cells are the current run of consecutive
+ * practice days, the highlighted cell is the day to earn today.
  */
 export async function renderChallenge(gridEl, summaryEl) {
   if (!gridEl) return;
 
-  let days = [];
+  let dates = [];
   try {
-    days = await getChallengeDays(CHALLENGE_ID);
+    dates = await getPracticeDates(toDateKey);
   } catch (err) {
-    console.warn('challenge: could not read days', err);
+    console.warn('challenge: could not read practice days', err);
   }
 
-  const byDay = new Map();
-  for (const d of (days || []).slice().sort(byDayNumber)) {
-    byDay.set(Number(d.dayNumber), d);
-  }
-
-  const completed = [...byDay.values()].filter(d => d.status === 'completed');
-  const currentDay = completed.length >= TOTAL_DAYS
-    ? TOTAL_DAYS
-    : Math.min(TOTAL_DAYS, completed.length + 1);
+  const streak = computeStreak(dates);
+  const progress = challengeProgress(streak);
 
   const cells = [];
-  for (let n = 1; n <= TOTAL_DAYS; n++) {
-    const d = byDay.get(n);
+  for (let n = 1; n <= CHALLENGE_DAYS; n++) {
     const classes = ['challenge-day'];
-    if (d?.status === 'completed') classes.push('completed');
-    if (n === currentDay && d?.status !== 'completed') classes.push('today');
+    if (n <= progress.filled) classes.push('completed');
+    if (n === progress.nextDay) classes.push('today');
     cells.push(`<div class="${classes.join(' ')}">${n}</div>`);
   }
   gridEl.innerHTML = cells.join('');
 
   if (summaryEl) {
-    const done = completed.length;
-    const pct = Math.round((done / TOTAL_DAYS) * 100);
-    summaryEl.textContent = done === 0
-      ? 'Start your first day — complete a session to unlock day 1.'
-      : `${done} / ${TOTAL_DAYS} days done (${pct}%). Keep the streak alive.`;
+    const lines = [];
+    if (streak.current === 0) {
+      lines.push(streak.total === 0
+        ? 'Practice today to start your 21-day streak.'
+        : 'Your streak reset — practice today to start a new one.');
+    } else {
+      lines.push(`🔥 ${streak.current}-day streak.`);
+      lines.push(streak.practicedToday ? 'Today is done — see you tomorrow!' : "You haven't practiced today yet — keep it alive!");
+    }
+    if (progress.completedRuns > 0) lines.push(`🏆 Challenge completed ${progress.completedRuns}×.`);
+    lines.push(`Best streak: ${streak.best} · Days practiced: ${streak.total}`);
+    lines.push(`A day counts after a session with 3+ turns or 5+ minutes, or after reviewing 5+ words.`);
+    summaryEl.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
   }
 }

@@ -1,6 +1,6 @@
 // ── IndexedDB persistence layer ──────────────────────
 const DB_NAME = 'eterIng';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let dbInstance = null;
 
@@ -44,6 +44,12 @@ function open() {
         exercises.createIndex('sessionId', 'sessionId');
         exercises.createIndex('type', 'type');
         exercises.createIndex('date', 'date');
+      }
+
+      // Tiny Lessons saved for offline use (v3)
+      if (!db.objectStoreNames.contains('saved_lessons')) {
+        const saved = db.createObjectStore('saved_lessons', { keyPath: 'id' });
+        saved.createIndex('savedAt', 'savedAt');
       }
 
       // 21-day challenge day tracking
@@ -174,22 +180,52 @@ export async function getExercisesBySession(sessionId) {
   return getByIndex('exercises', 'sessionId', sessionId);
 }
 
+/** Vocabulary key: English words keep their bare key (older data); others are prefixed. */
+export function vocabularyKey(word, lang = 'en') {
+  const base = word.trim().toLowerCase();
+  return lang === 'en' ? base : `${lang}:${base}`;
+}
+
 /** Add or update vocabulary word */
-export async function upsertWord(word, context, translation) {
-  const existing = await get('vocabulary', word.toLowerCase());
+export async function upsertWord(word, context, translation, { lang = 'en', reading = '' } = {}) {
+  const key = vocabularyKey(word, lang);
+  const existing = await get('vocabulary', key);
   if (existing) {
     existing.timesReviewed += 1;
-    existing.contexts.push(context);
+    if (context) existing.contexts.push(context);
     if (existing.contexts.length > 5) existing.contexts.shift();
+    if (!existing.translation && translation) existing.translation = translation;
+    if (!existing.context && context) existing.context = context;
+    if (!existing.reading && reading) existing.reading = reading;
     return put('vocabulary', existing);
   }
   return put('vocabulary', {
-    word: word.toLowerCase(),
+    word: key,
+    term: word.trim(),
+    lang,
+    reading,
     context,
     translation,
     timesReviewed: 1,
-    contexts: [context],
+    contexts: context ? [context] : [],
     dateAdded: new Date().toISOString(),
+  });
+}
+
+/** Store the spaced-repetition state of a word (see domain/srs.js). */
+export async function saveWordSrs(key, srs) {
+  const existing = await get('vocabulary', key);
+  if (!existing) return null;
+  return put('vocabulary', { ...existing, srs });
+}
+
+export async function deleteWord(key) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('vocabulary', 'readwrite');
+    const req = tx.objectStore('vocabulary').delete(key);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
   });
 }
 
@@ -213,28 +249,37 @@ export async function getErrors() {
   return getAll('errors');
 }
 
-/** Save or update a challenge day */
-export async function upsertChallengeDay(day) {
-  if (!day || typeof day !== 'object') return null;
+const PRACTICE_ID = 'practice';
 
-  const challengeId = day.challengeId || 'default_challenge';
-  const dayNumber = day.dayNumber || 1;
-  const id = day.id || `${challengeId}_${dayNumber}`;
-
+/**
+ * Mark a calendar day as practiced. One record per local date; each
+ * qualifying activity (session, review…) is appended to it.
+ */
+export async function recordPracticeDay(dateKey, activity) {
+  const id = `${PRACTICE_ID}_${dateKey}`;
+  const existing = await get('challenge_days', id);
+  const activities = [...(existing?.activities || []), { ...activity, at: new Date().toISOString() }];
   return put('challenge_days', {
-    ...day,
     id,
-    challengeId,
-    dayNumber,
-    date: day.date || new Date().toISOString(),
+    challengeId: PRACTICE_ID,
+    dateKey,
+    status: 'completed',
+    activities: activities.slice(-20),
+    date: existing?.date || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
 }
 
-/** Get all challenge days or by challengeId */
-export async function getChallengeDays(challengeId) {
-  if (!challengeId) return getAll('challenge_days');
-  return getByIndex('challenge_days', 'challengeId', challengeId);
+/**
+ * All practiced dates. Records from the old turn-based challenge
+ * (challengeId "default_21_day") are read by the date they were saved on.
+ */
+export async function getPracticeDates(toDateKey) {
+  const all = await getAll('challenge_days');
+  return all
+    .filter(d => d.status === 'completed')
+    .map(d => d.dateKey || (d.date ? toDateKey(d.date) : null))
+    .filter(Boolean);
 }
 
 /** Save/retrieve user settings */
@@ -245,4 +290,64 @@ export async function setSetting(key, value) {
 export async function getSetting(key) {
   const result = await get('settings', key);
   return result?.value ?? null;
+}
+
+// ── Saved lessons (offline) ──────────────────────────
+
+export async function saveLesson(lesson) {
+  return put('saved_lessons', { ...lesson, savedAt: new Date().toISOString() });
+}
+
+export async function getSavedLessons() {
+  const all = await getAll('saved_lessons');
+  return all.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+}
+
+export async function deleteSavedLesson(id) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('saved_lessons', 'readwrite');
+    const req = tx.objectStore('saved_lessons').delete(id);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// ── Backup (export / import) ─────────────────────────
+
+const BACKUP_STORES = ['sessions', 'vocabulary', 'errors', 'exercises', 'challenge_days', 'saved_lessons', 'settings'];
+// Key each record must carry (null = auto-increment store, key optional).
+const BACKUP_KEYS = { sessions: null, vocabulary: 'word', errors: null, exercises: 'id', challenge_days: 'id', saved_lessons: 'id', settings: 'key' };
+// Secrets never leave the device (the encryption key is per device anyway).
+const PRIVATE_SETTINGS = new Set(['groq_api_key']);
+
+/** Everything the student has built up, as a plain JSON-able object. */
+export async function exportAll() {
+  const stores = {};
+  for (const name of BACKUP_STORES) {
+    const rows = await getAll(name);
+    stores[name] = name === 'settings' ? rows.filter(r => !PRIVATE_SETTINGS.has(r.key)) : rows;
+  }
+  return { app: 'eterIng', version: 1, exportedAt: new Date().toISOString(), stores };
+}
+
+/**
+ * Merge a backup into this browser. Records with the same key are replaced;
+ * everything else is kept. Returns the number of records written per store.
+ */
+export async function importAll(backup) {
+  if (!backup || backup.app !== 'eterIng' || typeof backup.stores !== 'object') {
+    throw new Error("This file isn't an eterIng backup.");
+  }
+  const counts = {};
+  for (const name of BACKUP_STORES) {
+    const rows = Array.isArray(backup.stores[name]) ? backup.stores[name] : [];
+    const key = BACKUP_KEYS[name];
+    const valid = rows.filter(r => r && typeof r === 'object'
+      && (!key || (typeof r[key] === 'string' || typeof r[key] === 'number'))
+      && !(name === 'settings' && PRIVATE_SETTINGS.has(r.key)));
+    if (valid.length) await putMany(name, valid);
+    counts[name] = valid.length;
+  }
+  return counts;
 }

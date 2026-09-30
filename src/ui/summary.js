@@ -1,5 +1,54 @@
 // ── summary.js — render the end-of-session summary ────────────────────────
 import { escapeHtml, escapeAttr } from './messages.js';
+import { INTERVIEW_DIMENSIONS } from '../domain/work-contracts.js';
+
+const DIMENSION_LABELS = {
+  clarity: 'Clarity',
+  structure: 'Structure',
+  vocabulary: 'Vocabulary',
+  fluency: 'Fluency',
+  relevance: 'Relevance',
+};
+
+/** Scorecard for a scored mock interview (see work/service.evaluateInterview). */
+export function renderInterviewScorecard(ev) {
+  if (!ev) return '';
+  const bars = INTERVIEW_DIMENSIONS
+    .filter(d => ev.scores[d])
+    .map(d => `
+      <div class="score-row">
+        <span class="score-name">${DIMENSION_LABELS[d]}</span>
+        <span class="score-bar"><span style="width:${ev.scores[d] * 20}%"></span></span>
+        <span class="score-val">${ev.scores[d]}/5</span>
+      </div>`).join('');
+  const list = (items) => `<ul>${items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>`;
+
+  return `
+    <section class="scorecard">
+      <div class="scorecard-head">
+        <div class="scorecard-overall"><strong>${ev.overall}</strong><span>/10</span></div>
+        <div>
+          <h3>Interview scorecard</h3>
+          ${ev.verdict_es ? `<p>${escapeHtml(ev.verdict_es)}</p>` : ''}
+        </div>
+      </div>
+      ${bars}
+      ${ev.strengths_es.length ? `<h4>Lo que hiciste bien</h4>${list(ev.strengths_es)}` : ''}
+      ${ev.improvements_es.length ? `<h4>Para mejorar</h4>${list(ev.improvements_es)}` : ''}
+      ${ev.rewrites.length ? `
+        <h4>Respuestas más fuertes</h4>
+        ${ev.rewrites.map(r => `
+          <div class="scorecard-rewrite">
+            ${r.question ? `<div class="scorecard-q">${escapeHtml(r.question)}</div>` : ''}
+            ${r.answer_summary_es ? `<div class="lesson-note">Tu respuesta: ${escapeHtml(r.answer_summary_es)}</div>` : ''}
+            <div class="scorecard-a">${escapeHtml(r.stronger_answer)}
+              <button class="speak-btn-inline" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(r.stronger_answer)}" title="Listen">
+                <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
+              </button>
+            </div>
+          </div>`).join('')}` : ''}
+    </section>`;
+}
 
 export function renderSummary(containerEl, summary, sessionData) {
   if (!containerEl) return;
@@ -19,7 +68,7 @@ export function renderSummary(containerEl, summary, sessionData) {
     : null;
   const rating = summary.stats?.fluency_rating || (microGoalScore !== null ? `${microGoalScore}/10` : '—');
 
-  let html = `
+  let html = renderInterviewScorecard(sessionData.evaluation) + `
     <div class="summary-stats">
       <div class="stat-box">
         <div class="stat-num">${mins}</div>

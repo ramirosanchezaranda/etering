@@ -143,6 +143,9 @@ export function startSession(level, topic, options = {}) {
   sessionData = {
     id: options.sessionId || createId('session'),
     mode,
+    lang: options.lang || 'en',
+    guidance: options.guidance || 'immersion',
+    work: options.work || null,
     level: LEVEL_TO_CEFR[level] || level,
     levelRaw: level,
     topic,

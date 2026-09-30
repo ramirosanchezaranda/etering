@@ -47,14 +47,9 @@ export function stopRecording() {
       return;
     }
 
-    mediaRecorder.onstop = async () => {
+    mediaRecorder.onstop = () => {
       const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType });
-      const base64 = await blobToBase64(blob);
-      resolve({
-        audio: base64,
-        mimeType: mediaRecorder.mimeType,
-        blob,
-      });
+      resolve({ blob, mimeType: mediaRecorder.mimeType });
     };
 
     mediaRecorder.stop();
@@ -76,24 +71,41 @@ export function releaseAudio() {
 }
 
 let apiKey = '';
+let sttLanguage = 'en';   // ISO code sent to Whisper; '' = auto-detect
+let speechLocale = 'en-US'; // Web Speech API recognition locale
 
 /** Set API key for STT requests */
 export function setAudioApiKey(key) {
   apiKey = key;
 }
 
-/** Send audio to backend for STT */
-export async function transcribe(audioData) {
-  const headers = { 'Content-Type': 'application/json' };
+/**
+ * Configure recognition for the target language. With `autoDetect` (guided
+ * mode, where the student may answer in Spanish) Whisper detects the language.
+ */
+export function setSpeechLanguage(code, locale, { autoDetect = false } = {}) {
+  sttLanguage = autoDetect ? '' : code;
+  speechLocale = locale;
+}
+
+/**
+ * Send audio to backend for STT (raw bytes, not base64).
+ * `language` overrides the session setting (e.g. force the target language
+ * when the student is repeating a target phrase).
+ */
+export async function transcribe(audioData, { language } = {}) {
+  const headers = {
+    'Content-Type': 'application/octet-stream',
+    'X-Audio-Type': audioData.mimeType || 'audio/webm',
+  };
   if (apiKey) headers['X-Api-Key'] = apiKey;
+  const lang = language ?? sttLanguage;
+  if (lang) headers['X-Stt-Language'] = lang;
 
   const res = await fetch('/api/stt', {
     method: 'POST',
     headers,
-    body: JSON.stringify({
-      audio: audioData.audio,
-      mimeType: audioData.mimeType,
-    }),
+    body: audioData.blob,
   });
 
   if (!res.ok) {
@@ -131,7 +143,7 @@ export function startWebSpeech() {
     let resolved = false;
 
     recognition = new SpeechRecognitionAPI();
-    recognition.lang = 'en-US';
+    recognition.lang = speechLocale;
     recognition.interimResults = false;
     recognition.continuous = true;
     recognition.maxAlternatives = 1;
@@ -175,18 +187,4 @@ export function stopWebSpeech() {
 /** Check if Web Speech is currently listening */
 export function isWebSpeechListening() {
   return recognition !== null;
-}
-
-// ── Helpers ──────────────────────────────────────────
-
-function blobToBase64(blob) {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      // Remove data:audio/...;base64, prefix
-      const base64 = reader.result.split(',')[1];
-      resolve(base64);
-    };
-    reader.readAsDataURL(blob);
-  });
 }

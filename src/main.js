@@ -1,17 +1,29 @@
 // ── eterIng — Main entry point ───────────────────────
 
-import { initAudio, startRecording, stopRecording, isRecording, transcribe, releaseAudio, setAudioApiKey, isWebSpeechSupported, startWebSpeech, stopWebSpeech, isWebSpeechListening } from './audio.js';
-import { initChat, sendMessage, parseResponse, generateSummary, resetChat, setChatConfig } from './chat.js';
-import { initTTS, speak, stop as stopTTS } from './tts.js';
+import { initAudio, startRecording, stopRecording, isRecording, transcribe, releaseAudio, setAudioApiKey, isWebSpeechSupported, startWebSpeech, stopWebSpeech, isWebSpeechListening, setSpeechLanguage } from './audio.js';
+import { initChat, sendMessage, parseResponse, generateSummary, resetChat, setChatConfig, getHistory } from './chat.js';
+import { initTTS, speak, speakMixed, setTtsLanguage, stop as stopTTS } from './tts.js';
 import { startSession, addExchange, endSession, addSessionTransition } from './session.js';
-import { saveSession, saveExercises, saveErrors, upsertWord, setSetting, getSetting, upsertChallengeDay } from './db.js';
+import { saveSession, saveExercises, saveErrors, upsertWord, setSetting, getSetting, recordPracticeDay, exportAll, importAll } from './db.js';
+import { toDateKey, sessionQualifies } from './domain/streak.js';
 import { createSessionMachine } from './core/session-machine.js';
 import { createTurnOrchestrator } from './core/turn-orchestrator.js';
 import { encryptSecret, decryptSecret } from './core/secret-store.js';
 import { renderHistory } from './ui/history.js';
 import { renderChallenge } from './ui/challenge.js';
 import { renderAssistantMessage } from './ui/messages.js';
-import { renderSummary as renderSummaryView } from './ui/summary.js';
+import { renderSummary as renderSummaryView, renderInterviewScorecard } from './ui/summary.js';
+import { initLessons } from './ui/lessons.js';
+import { initReview } from './ui/review.js';
+import { initWork } from './ui/work.js';
+import { getRole, getScenario } from './work/catalog.js';
+import { evaluateInterview } from './work/service.js';
+import { extractPartialReply } from './domain/stream.js';
+import { scoreAttempt } from './domain/pronunciation.js';
+import { escapeHtml } from './ui/messages.js';
+import { englishWelcome } from './welcome.js';
+import { SESSION_KICKOFF } from './prompts.js';
+import { LANGUAGES, getLanguage, resolveGuidance } from './languages.js';
 
 // ── DOM Elements ─────────────────────────────────────
 const setupScreen  = document.getElementById('setup-screen');
@@ -52,10 +64,13 @@ let isProcessing = false;
 let audioReady = false;
 let autoTTS = true;
 let ttsSpeed = 0.9;
-let currentMode = 'conversation';
+let currentMode = 'conversation'; // mode selected on the Practice tab
+let sessionMode = 'conversation'; // mode of the running session (may be 'work')
 let useWebSpeech = false;   // true = browser STT, false = Groq Whisper
 let webSpeechPromise = null; // holds the Promise from startWebSpeech()
 let hasServerKey = false;    // true when the backend has its own Groq key configured
+let localProviderEnabled = true; // false when the backend refuses to proxy a local LLM
+let visionModel = 'meta-llama/llama-4-scout-17b-16e-instruct'; // overridden by /api/config
 
 // ── Turn metrics ─────────────────────────────────────
 // Captured between ptt_down → ptt_up and between TTS.start → TTS.end.
@@ -64,6 +79,19 @@ let recordingStartedAt = 0;   // ms timestamp at PTT down / text submit
 let userSpeakingMs = 0;       // ms spent recording the last user turn
 let ttsStartedAt = 0;         // ms timestamp when TTS began speaking
 let aiSpeakingMs = 0;         // ms the assistant TTS spoke in last turn
+
+// Long recordings are slow to transcribe and can exceed the upload limit,
+// so push-to-talk stops by itself after a minute.
+const MAX_RECORDING_MS = 60_000;
+let recordingLimitTimer = null;
+
+let review = null; // Review tab controller (spaced repetition)
+let workTab = null; // Tech tab controller
+let lessonsTab = null; // Lessons tab controller
+let targetLang = 'en';            // language being learned
+let currentGuidance = 'immersion'; // guidance used by the running session
+const targetLangSelect = document.getElementById('target-lang');
+const guidanceSelect = document.getElementById('guidance');
 
 const sessionMachine = createSessionMachine();
 const turnOrchestrator = createTurnOrchestrator({ machine: sessionMachine, sendMessage, parseResponse });
@@ -85,6 +113,11 @@ const MODE_LABELS = {
     echo: 'Echo this',
     pause: 'Now from memory',
     challenge: 'One more',
+  },
+  work: {
+    echo: 'You could say',
+    pause: 'Another way to say it',
+    challenge: 'Your turn',
   },
   shadowing: {
     echo: 'Shadow this (speak along)',
@@ -126,6 +159,7 @@ function toLegacyAssistantShape(output) {
       : null,
     pause_repeat: pauseText,
     pause_repeat_translation_es: output?.pause_repeat?.translation_es || '',
+    pause_repeat_reading: output?.pause_repeat?.reading || '',
     challenge: output?.mini_challenge?.prompt || output?.challenge || '',
     challenge_translation_es: output?.mini_challenge?.translation_es || '',
     nudge: output?.soft_correction?.recast || output?.nudge || '',
@@ -180,6 +214,9 @@ async function loadSettings() {
 
   if (key) settingsApiKey.value = key;
   if (model) settingsModel.value = model;
+  // A saved model that is no longer offered (e.g. a retired one) leaves the
+  // select empty — fall back to the default.
+  if (!settingsModel.value) settingsModel.value = 'llama-3.3-70b-versatile';
   if (prov) {
     settingsProvider.value = prov;
     toggleProviderUI(prov);
@@ -196,7 +233,7 @@ async function loadSettings() {
   }
 
   // Apply to modules
-  applyApiConfig(key || '', model || 'llama-3.3-70b-versatile', prov || 'groq', lUrl || 'http://localhost:1234');
+  applyApiConfig(key || '', settingsModel.value, prov || 'groq', lUrl || 'http://localhost:1234');
 }
 
 async function saveSettingsToDb() {
@@ -236,9 +273,72 @@ function toggleProviderUI(prov) {
   // Warn if the user picks "local" on a deployed site — it will fail.
   const warning = document.getElementById('local-prod-warning');
   if (warning) {
-    const isLocalhost = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname);
-    warning.style.display = (prov === 'local' && !isLocalhost) ? 'block' : 'none';
+    warning.style.display = (prov === 'local' && !localProviderEnabled) ? 'block' : 'none';
   }
+}
+
+// ── Target language ──────────────────────────────────
+const GUIDANCE_NOTES = {
+  guided: 'The tutor talks to you in Spanish and hands you phrases to say ("se dice …"), switching to {name} as you answer in it.',
+  immersion: 'The tutor speaks only {name}; Spanish translations appear as subtitles.',
+};
+
+function updateGuidanceNote() {
+  const note = document.getElementById('guidance-note');
+  if (!note) return;
+  const resolved = resolveGuidance(guidanceSelect.value, levelSelect.value);
+  const text = GUIDANCE_NOTES[resolved].replace('{name}', getLanguage(targetLang).name);
+  note.textContent = guidanceSelect.value === 'auto' ? `Auto: ${text}` : text;
+}
+
+function applyTargetLanguage(code) {
+  targetLang = LANGUAGES[code] ? code : 'en';
+  targetLangSelect.value = targetLang;
+  const L = getLanguage(targetLang);
+  setTtsLanguage(targetLang);
+  const subtitle = document.getElementById('setup-subtitle');
+  if (subtitle) subtitle.textContent = `Practice ${L.name} by listening, repeating, and absorbing — not studying grammar.`;
+  textInput.placeholder = `Type in ${L.name} (or Spanish)…`;
+  updateGuidanceNote();
+}
+
+// ── Backup (export / import) ─────────────────────────
+function initBackup() {
+  const status = document.getElementById('backup-status');
+  const fileInput = document.getElementById('import-file');
+
+  document.getElementById('btn-export')?.addEventListener('click', async () => {
+    try {
+      const data = await exportAll();
+      const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `etering-backup-${toDateKey()}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const n = data.stores.sessions.length;
+      status.textContent = `Backup saved: ${n} session${n === 1 ? '' : 's'}, ${data.stores.vocabulary.length} words.`;
+    } catch (err) {
+      console.error('Export failed', err);
+      status.textContent = 'Export failed. Try again.';
+    }
+  });
+
+  fileInput?.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    try {
+      const counts = await importAll(JSON.parse(await file.text()));
+      const total = Object.values(counts).reduce((a, b) => a + b, 0);
+      status.textContent = `Imported ${total} records (${counts.sessions} sessions, ${counts.vocabulary} words). Reloading…`;
+      setTimeout(() => window.location.reload(), 1200);
+    } catch (err) {
+      console.error('Import failed', err);
+      status.textContent = err instanceof SyntaxError ? "That file isn't valid JSON." : err.message || 'Import failed.';
+    }
+  });
 }
 
 // ── Screen management ────────────────────────────────
@@ -254,6 +354,8 @@ async function fetchServerConfig() {
     if (!res.ok) return;
     const data = await res.json();
     hasServerKey = !!data?.hasServerKey;
+    localProviderEnabled = data?.localProviderEnabled !== false;
+    if (data?.visionModel) visionModel = data.visionModel;
   } catch {
     // Offline or dev backend down — assume no server key.
     hasServerKey = false;
@@ -276,6 +378,21 @@ async function init() {
   // Restore last level
   const lastLevel = await getSetting('level');
   if (lastLevel) levelSelect.value = lastLevel;
+
+  // Restore language and guidance
+  const savedGuidance = await getSetting('guidance');
+  if (savedGuidance) guidanceSelect.value = savedGuidance;
+  applyTargetLanguage(await getSetting('target_lang') || 'en');
+  targetLangSelect.addEventListener('change', async () => {
+    applyTargetLanguage(targetLangSelect.value);
+    await setSetting('target_lang', targetLang);
+    review?.updateBadge();
+  });
+  guidanceSelect.addEventListener('change', async () => {
+    updateGuidanceNote();
+    await setSetting('guidance', guidanceSelect.value);
+  });
+  levelSelect.addEventListener('change', updateGuidanceNote);
 
   // Event listeners
   btnTheme.addEventListener('click', toggleTheme);
@@ -319,7 +436,16 @@ async function init() {
       const active = document.getElementById(`setup-tab-${tab}`);
       if (active) active.classList.remove('hidden');
 
-      if (tab === 'history') {
+      // Lessons render wider content than the setup form.
+      document.querySelector('.setup-card')?.classList.toggle('wide', tab === 'lessons' || tab === 'tech');
+
+      if (tab === 'review') {
+        await review?.refresh();
+      } else if (tab === 'tech') {
+        workTab?.refresh();
+      } else if (tab === 'lessons') {
+        lessonsTab?.refresh();
+      } else if (tab === 'history') {
         await renderHistory(document.getElementById('history-list'));
       } else if (tab === 'challenge') {
         await renderChallenge(
@@ -330,7 +456,37 @@ async function init() {
     });
   }
 
-  btnStart.addEventListener('click', handleStart);
+  review = initReview(document.getElementById('review-root'), document.getElementById('review-badge'), {
+    speak: (text) => speak(text, Math.max(0.5, ttsSpeed - 0.1)),
+    getLang: () => targetLang,
+    onPracticeDay: () => recordPracticeDay(toDateKey(), { type: 'review' }),
+  });
+  review.updateBadge();
+
+  workTab = initWork(document.getElementById('setup-tab-tech'), {
+    speak: (text) => speak(text, Math.max(0.5, ttsSpeed - 0.1)),
+    getLevel: () => levelSelect.value,
+    getLang: () => targetLang,
+    onWordSaved: () => review?.updateBadge(),
+    startScenario: ({ role, scenario, stack, context, jobDescription, cv }) => handleStart({
+      mode: 'work',
+      topic: context,
+      work: { role, scenario, stack, jobDescription, cv },
+      title: `${getScenario(scenario).title} · ${getRole(role).label}${context ? ` — ${context}` : ''}`,
+    }),
+  });
+
+  lessonsTab = initLessons(document.getElementById('setup-tab-lessons'), {
+    speak: (text) => speak(text, Math.max(0.5, ttsSpeed - 0.1)),
+    getLevel: () => levelSelect.value,
+    getVisionModel: () => visionModel,
+    getLang: () => targetLang,
+    onWordSaved: () => review?.updateBadge(),
+  });
+
+  initBackup();
+
+  btnStart.addEventListener('click', () => handleStart());
   btnEndSession.addEventListener('click', handleEndSession);
   btnSend.addEventListener('click', handleSendText);
   btnNewSession.addEventListener('click', () => {
@@ -343,6 +499,12 @@ async function init() {
     document.querySelectorAll('.setup-tab').forEach(el => el.classList.add('hidden'));
     const practiceTab = document.getElementById('setup-tab-practice');
     if (practiceTab) practiceTab.classList.remove('hidden');
+    document.querySelector('.setup-card')?.classList.remove('wide');
+  });
+
+  messagesEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-practice]');
+    if (btn) togglePractice(btn);
   });
 
   textInput.addEventListener('keydown', (e) => {
@@ -391,7 +553,11 @@ async function init() {
 }
 
 // ── Start session ────────────────────────────────────
-async function handleStart() {
+/**
+ * Start a voice session. Without options it uses the Practice tab; the Tech
+ * tab passes { mode: 'work', work, topic, title }.
+ */
+async function handleStart(options = {}) {
   const prov = settingsProvider.value || await getSetting('provider') || 'groq';
 
   // Check for API key (only for Groq). Accept either a user-provided key
@@ -406,8 +572,10 @@ async function handleStart() {
   }
 
   const level = levelSelect.value;
-  const topic = topicInput.value.trim();
-  const mode = currentMode;
+  const topic = options.topic ?? topicInput.value.trim();
+  const mode = options.mode || currentMode;
+  const work = options.work || null;
+  sessionMode = mode;
 
   sessionMachine.force('setup');
   if (sessionMachine.can('start_session')) {
@@ -445,124 +613,39 @@ async function handleStart() {
     sessionMachine.transition('audio_ready', { via: useWebSpeech ? 'web_speech' : 'microphone' });
   }
 
-  initChat(level, topic, mode);
-  startSession(level, topic, { mode });
+  // Read the selectors directly (they may change before init() finishes
+  // wiring the listeners) and remember them like the level.
+  applyTargetLanguage(targetLangSelect.value);
+  await setSetting('target_lang', targetLang);
+  await setSetting('guidance', guidanceSelect.value);
+  const lang = targetLang;
+  const guidance = resolveGuidance(guidanceSelect.value, level);
+  currentGuidance = guidance;
+  setSpeechLanguage(lang, getLanguage(lang).locale, { autoDetect: guidance === 'guided' });
+
+  initChat(level, topic, mode, { lang, guidance, work });
+  startSession(level, options.title || topic, { mode, lang, guidance, work });
   messagesEl.innerHTML = '';
 
   showScreen(chatScreen);
 
-  // Welcome message — different per mode, warm and cordial
-  const welcomeMessages = {
-    conversation: {
-      reply: topic
-        ? `Hi there! 😊 Great to see you — I'm glad you're here to practice. So you want to talk about "${topic}"? Love that! It's a really interesting topic. Let's jump in — what's the first thing that comes to mind when you think about ${topic}?`
-        : `Hi! 😊 Welcome back — it's great to have you here. Today we'll chat like friends, and I'll give you natural phrases to echo along the way. So, what's on your mind? Pick any topic you like — anything goes!`,
-      echo_phrase: topic
-        ? {
-            phrase: `I'd love to talk about ${topic}.`,
-            tip: "Stress the topic — say it like you're genuinely interested",
-            chunks: `I'd love to | talk about | ${topic}`
-          }
-        : {
-            phrase: "It's great to be here — let's get started.",
-            tip: "Warm and natural — smile while you say it",
-            chunks: "It's great to be here | let's get started"
-          },
-      pause_repeat: topic
-        ? `${topic} is something I've always found really interesting.`
-        : "I'm really looking forward to hearing what you have to say.",
-      nudge: '',
-      challenge: topic
-        ? `Tell me: why does "${topic}" interest you? Try to answer in 2-3 sentences.`
-        : 'Try saying: "I want to talk about..." and finish with your own topic.',
-      new_words: [],
-    },
-    interview: {
-      reply: topic
-        ? `Hi! Welcome, and thanks for coming in today 😊. I'm really happy to meet you. I'll be conducting your interview for the ${topic} position — we're excited about this role and looking for someone special. So let's start easy — could you tell me a little about yourself and your experience with ${topic}?`
-        : `Hi! Welcome, and thanks for being here today 😊. I'm looking forward to this conversation. Before we dive in, what kind of role are you interviewing for? Tell me the position or industry, and I'll make this feel like a real interview.`,
-      echo_phrase: topic
-        ? {
-            phrase: `I've been working in ${topic} for a while now, and I really enjoy the challenges it brings.`,
-            tip: "Confident but natural — don't rush, let each part land",
-            chunks: `I've been working in ${topic} | for a while now | and I really enjoy | the challenges it brings`
-          }
-        : {
-            phrase: "Thanks for having me — I'm really excited to be here.",
-            tip: "Say it warmly, with genuine energy — stress EXCITED",
-            chunks: "Thanks for having me | I'm really excited | to be here"
-          },
-      pause_repeat: topic
-        ? `What excites me most about this ${topic} role is the opportunity to make a real impact.`
-        : "What excites me most about this role is the opportunity to grow and contribute to the team.",
-      nudge: '',
-      challenge: topic
-        ? `Try answering: "What's the biggest challenge you've faced in ${topic}, and how did you handle it?"`
-        : 'Try giving a 30-second introduction: your background, what you do, and why you\'re here.',
-      new_words: [],
-    },
-    shadowing: {
-      reply: topic
-        ? `Welcome to shadowing practice! 🎧 Today we're working with "${topic}". I'll say a phrase — your job is to speak along WITH me, matching rhythm and melody, not just repeating after. Ready? Listen first, then shadow on the second play.`
-        : `Welcome to shadowing practice! 🎧 I'll say a phrase — your job is to speak along WITH me, copying my rhythm and melody, not repeating after. Listen once, then shadow on the replay. Let's begin.`,
-      echo_phrase: topic
-        ? {
-            phrase: `The thing I love most about ${topic} is how much there is to explore.`,
-            tip: "Match the rising and falling — don't flatten the sentence",
-            chunks: `The thing I love most | about ${topic} | is how much | there is to explore`
-          }
-        : {
-            phrase: "The more I practice, the more natural it starts to feel.",
-            tip: "Follow the melody — stress MORE and NATURAL",
-            chunks: "The more I practice | the more natural | it starts to feel"
-          },
-      pause_repeat: topic
-        ? `Once you get into it, ${topic} kind of pulls you in.`
-        : "Once you get into it, it kind of pulls you in.",
-      nudge: '',
-      challenge: topic
-        ? `Replay and shadow the echo phrase at full speed. Try to start a beat after I begin.`
-        : `Replay and shadow the echo phrase at full speed. Start a beat after I begin.`,
-      new_words: [],
-    },
-    echoing: {
-      reply: topic
-        ? `Hey! 😊 Welcome to your echo drill session! Today's theme is "${topic}" — I'll give you real phrases people use when talking about ${topic}. Just listen, repeat, and make them yours. Let's go!`
-        : `Hey! 😊 Glad you're here for some echo practice! I'll throw you natural phrases to listen to and repeat. It's all about rhythm and feeling. Ready? Let's warm up:`,
-      echo_phrase: topic
-        ? {
-            phrase: `Let's talk about ${topic} — it's a great topic to practice.`,
-            tip: "Say it smoothly — connect 'let's talk' together like one word",
-            chunks: `Let's talk about | ${topic} | it's a great topic | to practice`
-          }
-        : {
-            phrase: "I'm ready to get started — let's do this!",
-            tip: "Say it with energy and a smile — stress READY and DO THIS",
-            chunks: "I'm ready | to get started | let's do this"
-          },
-      pause_repeat: topic
-        ? `I find ${topic} really fascinating — there's so much to explore.`
-        : "This is going to be a great practice session — I can feel it.",
-      nudge: '',
-      challenge: topic
-        ? `Now try: "One thing I'd love to learn more about ${topic} is..."`
-        : 'Now try: "I can\'t wait to see how much I improve."',
-      new_words: [],
-    },
-  };
-
-  const welcome = welcomeMessages[mode] || welcomeMessages.conversation;
-  addAssistantMessage(welcome);
-
-  // Auto-play the welcome greeting
-  if (autoTTS && welcome.reply) {
-    speak(welcome.reply, ttsSpeed);
+  if (lang === 'en' && guidance === 'immersion' && mode !== 'work') {
+    const welcome = englishWelcome(mode, topic);
+    addAssistantMessage(welcome);
+    if (autoTTS && welcome.reply) speak(welcome.reply, ttsSpeed);
+    return;
   }
+
+  // Other languages, Spanish-first and work scenarios: let the tutor open the
+  // session in the right language, style and character.
+  ensureTurnInputReady('system');
+  if (sessionMachine.can('text_submit')) sessionMachine.transition('text_submit', { kickoff: true });
+  await processUserInput(SESSION_KICKOFF, { inputSource: 'system', hidden: true });
 }
 
 // ── Recording (PTT) ─────────────────────────────────
 async function handleRecordStart() {
-  if (isProcessing) return;
+  if (isProcessing || practice) return;
   if (!useWebSpeech && !audioReady) return;
 
   ensureTurnInputReady('voice');
@@ -584,6 +667,9 @@ async function handleRecordStart() {
     startRecording();
   }
 
+  clearTimeout(recordingLimitTimer);
+  recordingLimitTimer = setTimeout(handleRecordStop, MAX_RECORDING_MS);
+
   btnRecord.classList.add('recording');
   recordingIndicator.classList.remove('hidden');
   textInput.classList.add('hidden');
@@ -593,6 +679,7 @@ async function handleRecordStop() {
   // Guard: check the correct recording source
   const wasRecording = useWebSpeech ? isWebSpeechListening() : isRecording();
   if (!wasRecording) return;
+  clearTimeout(recordingLimitTimer);
 
   if (sessionMachine.can('ptt_up')) {
     sessionMachine.transition('ptt_up', {
@@ -691,6 +778,86 @@ async function handleRecordStop() {
   }
 }
 
+// ── "Say it" pronunciation practice ──────────────────
+// Click to record, click again (or wait) to stop; the transcript is compared
+// with the phrase and each word is marked as heard or missed.
+const MAX_PRACTICE_MS = 20_000;
+let practice = null; // { btn, target, resultEl, webPromise, timer }
+
+async function togglePractice(btn) {
+  if (practice) {
+    if (practice.btn === btn) await finishPractice();
+    return;
+  }
+  if (isProcessing || isRecording() || isWebSpeechListening()) return;
+
+  const resultEl = btn.nextElementSibling?.classList.contains('practice-result') ? btn.nextElementSibling : null;
+  stopTTS();
+
+  if (!useWebSpeech && !audioReady) {
+    try {
+      await initAudio();
+      audioReady = true;
+    } catch {
+      if (isWebSpeechSupported()) {
+        useWebSpeech = true;
+      } else {
+        if (resultEl) resultEl.innerHTML = '<span class="practice-error">Microphone not available.</span>';
+        return;
+      }
+    }
+  }
+
+  practice = { btn, target: btn.dataset.text || '', resultEl };
+  btn.classList.add('recording');
+  btn.querySelector('span').textContent = 'Stop';
+  if (useWebSpeech) practice.webPromise = startWebSpeech();
+  else startRecording();
+  practice.timer = setTimeout(finishPractice, MAX_PRACTICE_MS);
+}
+
+async function finishPractice() {
+  const current = practice;
+  if (!current) return;
+  practice = null;
+  clearTimeout(current.timer);
+
+  const { btn, target, resultEl } = current;
+  btn.classList.remove('recording');
+  btn.querySelector('span').textContent = 'Checking…';
+  btn.disabled = true;
+
+  try {
+    let heard = '';
+    if (useWebSpeech) {
+      stopWebSpeech();
+      heard = await current.webPromise;
+    } else {
+      const audio = await stopRecording();
+      // Force the target language: the student is repeating a target phrase.
+      heard = audio ? await transcribe(audio, { language: targetLang }) : '';
+    }
+
+    if (!resultEl) return;
+    if (!heard) {
+      resultEl.innerHTML = '<span class="practice-error">I didn\'t catch anything — try again a bit louder.</span>';
+      return;
+    }
+    const result = scoreAttempt(target, heard, targetLang);
+    const tone = result.score >= 90 ? 'great' : result.score >= 70 ? 'good' : 'low';
+    resultEl.innerHTML = `
+      <div class="practice-score ${tone}"><strong>${result.score}%</strong> ${escapeHtml(result.label)}</div>
+      <div class="practice-words">${result.words.map(w => `<span class="${w.ok ? 'pw-ok' : 'pw-miss'}">${escapeHtml(w.text)}</span>`).join(targetLang === 'ja' ? '' : ' ')}</div>
+      <div class="practice-heard">Heard: “${escapeHtml(result.heard)}”</div>`;
+  } catch (err) {
+    console.error('Practice error:', err);
+    if (resultEl) resultEl.innerHTML = `<span class="practice-error">${escapeHtml(err.message || 'Could not check your recording.')}</span>`;
+  } finally {
+    btn.disabled = false;
+    btn.querySelector('span').textContent = 'Say it again';
+  }
+}
+
 // ── Send text ────────────────────────────────────────
 async function handleSendText() {
   const text = textInput.value.trim();
@@ -747,7 +914,7 @@ async function processUserInput(text, meta = {}) {
       ttsStartedAt = Date.now();
       setSpeakingUI(true);
       try {
-        await speak(uiData.reply, ttsSpeed);
+        await speakReply(uiData.reply);
 
         // Bilingual bridge: the student wrote in Spanish — play the English
         // recast twice (natural + slower) so they can physically shadow it.
@@ -764,7 +931,7 @@ async function processUserInput(text, meta = {}) {
 
         // In shadowing mode, play the echo phrase twice: once as reference,
         // then at slightly slower pace so the student can shadow along.
-        if (currentMode === 'shadowing') {
+        if (sessionMode === 'shadowing') {
           const shadowText = uiData?.echo_phrase?.phrase || uiData?.echo_phrase?.text || '';
           if (shadowText) {
             await new Promise(r => setTimeout(r, 400));
@@ -785,7 +952,7 @@ async function processUserInput(text, meta = {}) {
       sessionMachine.transition('skip_tts');
     }
 
-    addExchange(text, parsed, {
+    if (!meta.hidden) addExchange(text, parsed, {
       inputSource,
       stt: meta.stt,
       startedAt: meta.startedAt,
@@ -870,35 +1037,21 @@ async function handleEndSession() {
   summaryContent.innerHTML = '<p style="text-align:center;color:var(--text-dim)">Generating summary...</p>';
   showScreen(summaryScreen);
 
+  // Scored mock interviews also get a scorecard, generated alongside the summary.
+  const evaluationPromise = getScenario(sessionData.work?.scenario).scored && sessionData.work
+    ? evaluateInterview({ history: getHistory(), work: sessionData.work, lang: sessionData.lang })
+      .catch((err) => { console.warn('Interview evaluation failed', err); return null; })
+    : Promise.resolve(null);
+
   try {
     const summaryResult = await turnOrchestrator.runSummary(generateSummary);
     const summary = summaryResult.summary;
+    sessionData.evaluation = await evaluationPromise;
 
     await saveSession({ ...sessionData, summary });
     await saveExercises(sessionData.exercises || []);
 
-    const today = new Date();
-    const dayNumber = Math.max(1, Math.min(21, Math.ceil((sessionData.totalTurns || 1) / 3)));
-    await upsertChallengeDay({
-      challengeId: 'default_21_day',
-      dayNumber,
-      date: today.toISOString(),
-      status: 'completed',
-      required: {
-        minMinutes: 5,
-        minTurns: 3,
-        includeVoiceRecording: false,
-      },
-      result: {
-        sessionId: sessionData.id,
-        reflection: (summary.communication_wins && summary.communication_wins[0]) || 'Session completed.',
-        streakAfterCompletion: dayNumber,
-      },
-      focus: {
-        topic: sessionData.topic || '',
-        microGoalLabel: sessionData.microGoals?.[0]?.label || 'Speak every turn',
-      },
-    });
+    await recordSessionPractice(sessionData);
 
     if (sessionData.errors.length) {
       await saveErrors(sessionData.errors);
@@ -913,9 +1066,14 @@ async function handleEndSession() {
     for (const w of vocab) {
       const term = w.term || w.word;
       if (term) {
-        await upsertWord(term, w.context || w.example || '', w.meaning_es || w.meaning || w.definition || '');
+        await upsertWord(term, w.context || w.example || '', w.meaning_es || w.meaning || w.definition || '', {
+          lang: sessionData.lang,
+          reading: w.reading || '',
+        });
       }
     }
+
+    review?.updateBadge();
 
     turnOrchestrator.markPersistDone({
       sessionId: sessionData.id,
@@ -929,8 +1087,11 @@ async function handleEndSession() {
     renderSummary(summary, sessionData);
   } catch (err) {
     console.error('Summary error:', err);
-    summaryContent.innerHTML = '<p style="text-align:center;color:var(--text-dim)">Couldn\'t generate summary, but your session was saved.</p>';
+    sessionData.evaluation = await evaluationPromise;
+    summaryContent.innerHTML = renderInterviewScorecard(sessionData.evaluation)
+      + '<p style="text-align:center;color:var(--text-dim)">Couldn\'t generate summary, but your session was saved.</p>';
     await saveSession(sessionData);
+    await recordSessionPractice(sessionData);
 
     if (sessionMachine.can('summary_fail')) {
       sessionMachine.transition('summary_fail', { message: err?.message || 'summary_failed' });
@@ -945,6 +1106,21 @@ async function handleEndSession() {
   }
 
   resetChat();
+}
+
+/** Count the session toward the daily streak when it had real practice. */
+async function recordSessionPractice(sessionData) {
+  if (!sessionQualifies(sessionData)) return;
+  try {
+    await recordPracticeDay(toDateKey(sessionData.startAt), {
+      type: 'session',
+      sessionId: sessionData.id,
+      turns: sessionData.totalTurns,
+      seconds: sessionData.durationSeconds,
+    });
+  } catch (err) {
+    console.warn('Could not record practice day', err);
+  }
 }
 
 // ── UI Helpers ───────────────────────────────────────
@@ -965,7 +1141,7 @@ function updateLastUserMessage(text) {
 }
 
 function addAssistantMessage(parsed) {
-  const labels = MODE_LABELS[currentMode] || MODE_LABELS.conversation;
+  const labels = MODE_LABELS[sessionMode] || MODE_LABELS.conversation;
   const el = renderAssistantMessage(messagesEl, parsed, labels);
   scrollToBottom();
   return el;
@@ -981,44 +1157,6 @@ function addLoadingMessage() {
   messagesEl.appendChild(el);
   scrollToBottom();
   return el;
-}
-
-/**
- * Try to extract the "reply" field from a partial streamed JSON buffer so we
- * can show progressive text to the user instead of three dots forever.
- * Returns empty string while the key hasn't appeared yet.
- */
-function extractPartialReply(buffer) {
-  if (!buffer || typeof buffer !== 'string') return '';
-  const keyIdx = buffer.indexOf('"reply"');
-  if (keyIdx < 0) return '';
-
-  // Find the opening quote of the value
-  const afterKey = buffer.slice(keyIdx + 7);
-  const colonIdx = afterKey.indexOf(':');
-  if (colonIdx < 0) return '';
-
-  const tail = afterKey.slice(colonIdx + 1);
-  const openQuote = tail.indexOf('"');
-  if (openQuote < 0) return '';
-
-  let out = '';
-  for (let i = openQuote + 1; i < tail.length; i++) {
-    const c = tail[i];
-    if (c === '\\') {
-      const next = tail[i + 1];
-      if (next === 'n') out += '\n';
-      else if (next === 't') out += '\t';
-      else if (next === '"') out += '"';
-      else if (next === '\\') out += '\\';
-      else if (next) out += next;
-      i++;
-      continue;
-    }
-    if (c === '"') return out; // closing quote reached
-    out += c;
-  }
-  return out; // still streaming — partial string
 }
 
 function scrollToBottom() {
@@ -1046,11 +1184,19 @@ function renderSummary(summary, sessionData) {
   renderSummaryView(summaryContent, summary, sessionData);
 }
 
+/**
+ * In Spanish-first mode the reply is Spanish with the target phrases in
+ * quotes: read each part with the right voice.
+ */
+function speakReply(text) {
+  return currentGuidance === 'guided' ? speakMixed(text, ttsSpeed) : speak(text, ttsSpeed);
+}
+
 // ── Global helpers ───────────────────────────────────
 
 window.__speakReply = (btn) => {
   const text = btn.getAttribute('data-text');
-  if (text) speak(text, ttsSpeed);
+  if (text) speakReply(text);
 };
 
 window.__speakPhrase = (btn) => {
@@ -1059,5 +1205,22 @@ window.__speakPhrase = (btn) => {
   if (text) speak(text, Math.max(0.5, ttsSpeed - 0.15));
 };
 
+// ── Offline support ──────────────────────────────────
+function initOffline() {
+  // The service worker caches the app shell so it opens without internet.
+  // Dev builds skip it so Vite's hot reload isn't served from a cache.
+  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(err => console.warn('SW registration failed', err));
+    });
+  }
+  const banner = document.getElementById('offline-banner');
+  const update = () => banner?.classList.toggle('hidden', navigator.onLine);
+  window.addEventListener('online', update);
+  window.addEventListener('offline', update);
+  update();
+}
+
 // ── Boot ─────────────────────────────────────────────
+initOffline();
 init();

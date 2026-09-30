@@ -19,6 +19,15 @@ export function escapeAttr(str) {
     .replace(/>/g, '&gt;');
 }
 
+const MIC_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z"/><path d="M17 11a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg>';
+
+/** "Say it" button + result slot: the student records the phrase and gets a score. */
+function practiceButton(text) {
+  if (!text) return '';
+  return `<button class="speak-btn practice-btn" data-practice data-text="${escapeAttr(text)}" title="Record yourself saying this phrase">${MIC_ICON} <span>Say it</span></button>
+        <div class="practice-result"></div>`;
+}
+
 /**
  * Render an assistant turn into a DOM bubble and append it to `messagesEl`.
  * Accepts both the legacy shape (echo_phrase.phrase, pause_repeat as string)
@@ -45,6 +54,7 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
       <div class="echo-block">
         <span class="section-label" style="color:var(--accent)">${escapeHtml(labels.echo)}</span>
         <div class="echo-main">"${escapeHtml(phraseText)}"</div>
+        ${ep.reading ? `<div class="phrase-reading">${escapeHtml(ep.reading)}</div>` : ''}
         ${translationEs ? `<div class="phrase-translation">${escapeHtml(translationEs)}</div>` : ''}
         ${chunksText ? `<div class="echo-chunks">${escapeHtml(chunksText)}</div>` : ''}
         ${tipText ? `<div class="echo-tip">${escapeHtml(tipText)}</div>` : ''}
@@ -52,6 +62,7 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
           <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
           Listen & Echo
         </button>
+        ${practiceButton(phraseText)}
       </div>`;
   }
 
@@ -67,11 +78,13 @@ export function renderAssistantMessage(messagesEl, parsed, labels) {
         <div class="pause-block">
           <span class="section-label" style="color:var(--challenge-color)">${escapeHtml(labels.pause)}</span>
           <div class="pause-main">"${escapeHtml(pauseText)}"</div>
+          ${parsed.pause_repeat_reading ? `<div class="phrase-reading">${escapeHtml(parsed.pause_repeat_reading)}</div>` : ''}
           ${pauseTranslationEs ? `<div class="phrase-translation">${escapeHtml(pauseTranslationEs)}</div>` : ''}
           <button class="speak-btn" onclick="window.__speakPhrase(this)" data-text="${escapeAttr(pauseText)}">
             <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="4,2 14,8 4,14"/></svg>
             Listen, Pause, Repeat
           </button>
+          ${practiceButton(pauseText)}
         </div>`;
     }
   }
