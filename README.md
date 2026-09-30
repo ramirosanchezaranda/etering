@@ -218,6 +218,10 @@ Runs the Node-native test suite (no extra dependency). Covers the LLM contract n
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the tests and the production build on every pull request and on pushes to `main`.
 
+## Progress tab
+
+The **Progress** tab shows a **daily goal** (5–30 minutes of voice sessions, your choice), your streak, minutes this week, words saved / mastered / due, your average **"Say it"** pronunciation score for the week, and a bar chart of the minutes practiced on each of the last 7 days (hover or focus a bar for the exact value; the dashed line is your goal). The 21-day grid sits below.
+
 ## 21-day challenge
 
 A day counts when you finish a voice session with at least 3 turns or 5 minutes, or review at least 5 words. The grid shows your current run of consecutive days; missing a day resets it, and after 21 days in a row the challenge is completed and a new run starts. Days are local calendar dates, so practicing twice in one day counts once.

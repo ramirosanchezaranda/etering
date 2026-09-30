@@ -3,7 +3,7 @@
 import { initAudio, startRecording, stopRecording, isRecording, transcribe, releaseAudio, setAudioApiKey, isWebSpeechSupported, startWebSpeech, stopWebSpeech, isWebSpeechListening, setSpeechLanguage } from './audio.js';
 import { initChat, sendMessage, parseResponse, generateSummary, resetChat, setChatConfig, getHistory } from './chat.js';
 import { initTTS, speak, speakMixed, setTtsLanguage, stop as stopTTS } from './tts.js';
-import { startSession, addExchange, endSession, addSessionTransition } from './session.js';
+import { startSession, addExchange, endSession, addSessionTransition, recordPracticeAttempt } from './session.js';
 import { saveSession, saveExercises, saveErrors, upsertWord, setSetting, getSetting, recordPracticeDay, exportAll, importAll } from './db.js';
 import { toDateKey, sessionQualifies } from './domain/streak.js';
 import { createSessionMachine } from './core/session-machine.js';
@@ -11,6 +11,7 @@ import { createTurnOrchestrator } from './core/turn-orchestrator.js';
 import { encryptSecret, decryptSecret } from './core/secret-store.js';
 import { renderHistory } from './ui/history.js';
 import { renderChallenge } from './ui/challenge.js';
+import { renderProgress } from './ui/progress.js';
 import { renderAssistantMessage } from './ui/messages.js';
 import { renderSummary as renderSummaryView, renderInterviewScorecard } from './ui/summary.js';
 import { initLessons } from './ui/lessons.js';
@@ -448,6 +449,7 @@ async function init() {
       } else if (tab === 'history') {
         await renderHistory(document.getElementById('history-list'));
       } else if (tab === 'challenge') {
+        await renderProgress(document.getElementById('progress-panel'));
         await renderChallenge(
           document.getElementById('challenge-grid'),
           document.getElementById('challenge-summary'),
@@ -844,6 +846,7 @@ async function finishPractice() {
       return;
     }
     const result = scoreAttempt(target, heard, targetLang);
+    recordPracticeAttempt({ target, score: result.score });
     const tone = result.score >= 90 ? 'great' : result.score >= 70 ? 'good' : 'low';
     resultEl.innerHTML = `
       <div class="practice-score ${tone}"><strong>${result.score}%</strong> ${escapeHtml(result.label)}</div>
