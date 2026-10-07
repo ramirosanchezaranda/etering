@@ -4,6 +4,7 @@
 /* ── Light theme (default — Sinqlo-inspired) ─────── */
 :root,
 [data-theme="light"] {
+  --chart-bar: #d9601a; /* validated: 3:1+ on the light surface */
   --bg: #f0ebe4;
   --bg-elevated: #f7f3ee;
   --surface: #ffffff;
@@ -40,6 +41,7 @@
 
 /* ── Dark theme ──────────────────────────────────── */
 [data-theme="dark"] {
+  --chart-bar: #e2681d; /* validated: in band and 3:1+ on the dark surface */
   --bg: #111115;
   --bg-elevated: #18181d;
   --surface: #1e1e24;
@@ -1422,11 +1424,13 @@ body {
 
 .lesson-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 14px;
 }
 .lesson-tools button {
-  flex: 1;
+  flex: 1 1 auto;
+  white-space: nowrap;
   padding: 8px 6px;
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -2091,3 +2095,181 @@ body {
   cursor: pointer;
 }
 .saved-remove:hover { color: var(--error); }
+
+/* ── Progress tab ────────────────────────────────── */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.challenge-heading { font-size: 0.95rem; margin: 22px 0 10px; }
+
+.goal-card {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.goal-card.reached { border-color: var(--success); }
+.goal-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.goal-title { font-weight: 700; font-size: 0.92rem; }
+.goal-select select {
+  padding: 4px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+}
+.goal-bar {
+  height: 8px;
+  margin: 10px 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.goal-bar span { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--chart-bar); }
+.goal-card.reached .goal-bar span { background: var(--success); }
+.goal-text { font-size: 0.8rem; color: var(--text-2); }
+
+.progress-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 12px 0 18px;
+}
+.progress-tile {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.progress-tile-value { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
+.progress-tile-label { font-size: 0.8rem; color: var(--text-2); }
+.progress-tile-sub { font-size: 0.72rem; color: var(--text-dim); margin-top: 2px; }
+
+.week-chart { margin: 0; }
+.week-chart-title { font-size: 0.85rem; font-weight: 600; margin-bottom: 10px; }
+.week-chart-plot {
+  position: relative;
+  height: 130px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  align-items: end;
+  border-bottom: 1px solid var(--border-strong);
+}
+.week-col {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: default;
+}
+.week-col:hover .week-bar,
+.week-col:focus-visible .week-bar { filter: brightness(1.1); }
+.week-col:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.week-bar {
+  width: 55%;
+  max-width: 28px;
+  border-radius: 4px 4px 0 0;
+  background: var(--chart-bar);
+}
+.week-value {
+  position: absolute;
+  transform: translateY(-4px);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.week-goal {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--text-dim);
+  pointer-events: none;
+  z-index: 1;
+}
+.week-legend {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+.week-legend-line {
+  display: inline-block;
+  width: 16px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 1px dashed var(--text-dim);
+}
+.week-tip {
+  position: absolute;
+  top: -6px;
+  transform: translate(-50%, -100%);
+  padding: 4px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--text);
+  color: var(--surface);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+.week-axis {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin-top: 4px;
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  text-align: center;
+}
+.week-axis .today { color: var(--text); font-weight: 600; }
+
+/* ── Dictation and Story (Lessons) ───────────────── */
+.dict-meta { font-size: 0.8rem; color: var(--text-dim); margin-bottom: 8px; }
+.dict-play { justify-content: flex-start; margin: 0 0 10px; }
+.dict-answer { margin-bottom: 4px; }
+.dict-summary .practice-score { margin-bottom: 8px; }
+.story-actions { justify-content: flex-start; margin: 4px 0 12px; }
+.story-text { font-size: 1rem; line-height: 1.75; }
+.story-sentence {
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background 0.15s ease;
+}
+.story-sentence:hover,
+.story-sentence:focus-visible { background: var(--accent-soft); outline: none; }
+.story-sentence.speaking { background: var(--accent-soft); box-shadow: 0 2px 0 var(--accent); }
+.story-reading { display: block; }
+.story-tr { display: block; font-size: 0.82rem; color: var(--text-2); font-style: italic; margin-bottom: 6px; }
+.story-tr.hidden { display: none; }
+.story-q { margin-bottom: 14px; }
+.story-q-text { font-weight: 600; font-size: 0.9rem; margin-bottom: 6px; }
+.story-options { display: flex; flex-direction: column; gap: 6px; }
+.story-option {
+  text-align: left;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.story-option:hover:not(:disabled) { border-color: var(--accent); }
+.story-option.correct { border-color: var(--success); background: var(--success-soft); }
+.story-option.wrong { border-color: var(--error); background: var(--error-soft); }
+.story-option:disabled { cursor: default; }
+.story-feedback { font-size: 0.84rem; margin-top: 6px; color: var(--text-2); }
+.story-feedback:empty { display: none; }

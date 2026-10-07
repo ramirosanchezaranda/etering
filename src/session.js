@@ -293,6 +293,15 @@ export function endSession() {
   return data;
 }
 
+/** Store a "Say it" pronunciation attempt on the running session. */
+export function recordPracticeAttempt({ target, score }) {
+  if (!sessionData) return;
+  sessionData.practiceAttempts = [
+    ...(sessionData.practiceAttempts || []),
+    { target, score, at: new Date().toISOString() },
+  ].slice(-100);
+}
+
 /** Get current session data */
 export function getCurrentSession() {
   return sessionData;

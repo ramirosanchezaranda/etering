@@ -1,4 +1,5 @@
 // ── 21-Day challenge tab — streak grid based on calendar days ───────────────
+import { t } from '../i18n.js';
 import { getPracticeDates } from '../db.js';
 import { CHALLENGE_DAYS, computeStreak, challengeProgress, toDateKey } from '../domain/streak.js';
 
@@ -32,15 +33,15 @@ export async function renderChallenge(gridEl, summaryEl) {
     const lines = [];
     if (streak.current === 0) {
       lines.push(streak.total === 0
-        ? 'Practice today to start your 21-day streak.'
-        : 'Your streak reset — practice today to start a new one.');
+        ? t('Practice today to start your 21-day streak.')
+        : t('Your streak reset — practice today to start a new one.'));
     } else {
-      lines.push(`🔥 ${streak.current}-day streak.`);
-      lines.push(streak.practicedToday ? 'Today is done — see you tomorrow!' : "You haven't practiced today yet — keep it alive!");
+      lines.push(streak.current === 1 ? t('🔥 1-day streak.') : t('🔥 {n}-day streak.', { n: streak.current }));
+      lines.push(streak.practicedToday ? t('Today is done — see you tomorrow!') : t("You haven't practiced today yet — keep it alive!"));
     }
-    if (progress.completedRuns > 0) lines.push(`🏆 Challenge completed ${progress.completedRuns}×.`);
-    lines.push(`Best streak: ${streak.best} · Days practiced: ${streak.total}`);
-    lines.push(`A day counts after a session with 3+ turns or 5+ minutes, or after reviewing 5+ words.`);
+    if (progress.completedRuns > 0) lines.push(t('🏆 Challenge completed {n}×.', { n: progress.completedRuns }));
+    lines.push(t('Best streak: {best} · Days practiced: {total}', { best: streak.best, total: streak.total }));
+    lines.push(t('A day counts after a session with 3+ turns or 5+ minutes, or after reviewing 5+ words.'));
     summaryEl.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
   }
 }

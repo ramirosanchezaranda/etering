@@ -2,13 +2,15 @@
 
 import { requestJson, getChatConfig } from '../chat.js';
 import { getLanguage } from '../languages.js';
-import { buildTinyLessonMessages, buildSlangHangMessages, buildWordCamMessages } from './prompts.js';
+import { buildTinyLessonMessages, buildSlangHangMessages, buildWordCamMessages, buildDictationMessages, buildStoryMessages } from './prompts.js';
 import {
   normalizeTinyLesson,
   isTinyLessonUsable,
   normalizeSlangHang,
   isSlangHangUsable,
   normalizeWordCam,
+  normalizeDictation,
+  normalizeStory,
 } from '../domain/lessons-contracts.js';
 
 function languageParams(lang) {
@@ -60,4 +62,26 @@ export async function analyzePhoto({ imageDataUrl, level, visionModel, lang }) {
     maxTokens: 1800,
   });
   return normalizeWordCam(raw);
+}
+
+export async function generateDictation({ topic, level, lang }) {
+  const raw = await requestJson({
+    messages: buildDictationMessages({ topic, level, ...languageParams(lang) }),
+    temperature: 0.7,
+    maxTokens: 1200,
+  });
+  const dictation = normalizeDictation(raw);
+  if (dictation.sentences.length < 3) throw new Error("Couldn't prepare the dictation this time. Try again.");
+  return dictation;
+}
+
+export async function generateStory({ topic, level, lang }) {
+  const raw = await requestJson({
+    messages: buildStoryMessages({ topic, level, ...languageParams(lang) }),
+    temperature: 0.8,
+    maxTokens: 2048,
+  });
+  const story = normalizeStory(raw);
+  if (story.sentences.length < 4) throw new Error("Couldn't write the story this time. Try again.");
+  return story;
 }

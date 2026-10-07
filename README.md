@@ -62,6 +62,10 @@ That starts the Express proxy (port `3001`) and the Vite dev server (port `5173`
 
 ---
 
+## Interface language
+
+The interface is in **Spanish by default** (the app is built for Spanish speakers) and can be switched to English in **Settings → Interface language**. UI strings use the English text as the key: JavaScript wraps them in `t('…')` (`src/i18n.js`), static HTML is translated on load, and the Spanish dictionary lives in `src/i18n/es.js`. `tests/i18n.test.js` fails if any `t('…')` call, HTML string or catalog label has no Spanish entry, or if a translation drops a `{placeholder}`.
+
 ## Languages
 
 Pick the language to learn on the Practice tab: **English**, **French** or **Japanese**. Explanations and translations are always in Spanish.
@@ -108,6 +112,8 @@ Quick tools for real-life vocabulary, outside a voice session:
 | **Tiny Lesson** | Describe a situation ("reservar mesa para cuatro", "perdí el pasaporte") and get vocabulary, ready-to-use phrases and grammar/culture tips for it. |
 | **Slang Hang** | A realistic conversation between two native speakers, revealed one message at a time. Tap a highlighted expression to see what it means; translate any message. Replies that come back as a single line are retried automatically. |
 | **Word Cam** | Take or pick a photo; the vision model names the objects in it and gives related words and example phrases. Photos are downscaled to 1024 px JPEG in the browser before upload. |
+| **Dictation** | Five sentences at your level (optional topic) read aloud — replay or slow them down, type what you hear and get each word checked (spelling and accents count; Japanese can be typed in romaji). At the end, save the words you missed to Review. |
+| **Story** | A short graded story: tap any sentence to hear it or play the whole story with the current sentence highlighted, show the Spanish translation, save key words and answer three comprehension questions. |
 
 Every word and phrase can be played with TTS, and words can be saved to your vocabulary (IndexedDB).
 
@@ -217,6 +223,10 @@ npm test
 Runs the Node-native test suite (no extra dependency). Covers the LLM contract normalizers/validators, the voice session state machine, the SSE stream parser, the streak calculation, the Lessons normalizers and the API proxy (origin check, rate limit, model allow-list, local-provider guard, image and audio limits).
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the tests and the production build on every pull request and on pushes to `main`.
+
+## Progress tab
+
+The **Progress** tab shows a **daily goal** (5–30 minutes of voice sessions, your choice), your streak, minutes this week, words saved / mastered / due, your average **"Say it"** pronunciation score for the week, and a bar chart of the minutes practiced on each of the last 7 days (hover or focus a bar for the exact value; the dashed line is your goal). The 21-day grid sits below.
 
 ## 21-day challenge
 

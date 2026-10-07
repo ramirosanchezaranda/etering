@@ -106,6 +106,13 @@
                 Auto-play TTS on responses
               </label>
             </div>
+            <div class="settings-group">
+              <label for="settings-ui-lang">Interface language</label>
+              <select id="settings-ui-lang">
+                <option value="es">Español</option>
+                <option value="en">English (EN)</option>
+              </select>
+            </div>
           </div>
           <div class="modal-footer">
             <button id="btn-save-settings" class="btn-primary">Save</button>
@@ -127,7 +134,7 @@
             <button type="button" data-tab="lessons">Lessons</button>
             <button type="button" data-tab="review">Review <span id="review-badge" class="tab-badge hidden"></span></button>
             <button type="button" data-tab="history">History</button>
-            <button type="button" data-tab="challenge">21-Day</button>
+            <button type="button" data-tab="challenge">Progress</button>
           </div>
 
           <div id="setup-tab-tech" class="setup-tab hidden"></div>
@@ -137,6 +144,8 @@
               <button type="button" data-tool="tiny" class="active">Tiny Lesson</button>
               <button type="button" data-tool="slang">Slang Hang</button>
               <button type="button" data-tool="cam">Word Cam</button>
+              <button type="button" data-tool="dictation">Dictation</button>
+              <button type="button" data-tool="story">Story</button>
             </div>
 
             <div class="lesson-panel" data-panel="tiny">
@@ -164,6 +173,26 @@
               </div>
               <button id="btn-slang" type="button" class="btn-primary">Start conversation</button>
               <div id="slang-output" class="lesson-output" aria-live="polite"></div>
+            </div>
+
+            <div class="lesson-panel hidden" data-panel="dictation">
+              <p class="lesson-hint">Listen to five sentences and type what you hear. Replay as many times as you need; spelling counts.</p>
+              <div class="setup-field">
+                <label for="dict-topic">Topic (optional)</label>
+                <input id="dict-topic" type="text" placeholder="e.g. travel, work, food" />
+              </div>
+              <button id="btn-dict" type="button" class="btn-primary">Start dictation</button>
+              <div id="dict-output" class="lesson-output" aria-live="polite"></div>
+            </div>
+
+            <div class="lesson-panel hidden" data-panel="story">
+              <p class="lesson-hint">A short story at your level. Tap any sentence to hear it, show the translation if you need it, then answer three questions.</p>
+              <div class="setup-field">
+                <label for="story-topic">Topic (optional)</label>
+                <input id="story-topic" type="text" placeholder="e.g. a lost cat, a job interview, Tokyo" />
+              </div>
+              <button id="btn-story" type="button" class="btn-primary">Write a story</button>
+              <div id="story-output" class="lesson-output" aria-live="polite"></div>
             </div>
 
             <div class="lesson-panel hidden" data-panel="cam">
@@ -199,6 +228,8 @@
           </div>
 
           <div id="setup-tab-challenge" class="setup-tab hidden">
+            <div id="progress-panel"></div>
+            <h3 class="challenge-heading">21-day challenge</h3>
             <div id="challenge-grid" class="challenge-grid"></div>
             <div id="challenge-summary" class="challenge-summary"></div>
           </div>

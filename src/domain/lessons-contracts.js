@@ -130,3 +130,25 @@ export function segmentSlang(messageText, slang) {
   if (pos < messageText.length) segments.push({ text: messageText.slice(pos) });
   return segments;
 }
+
+export function normalizeDictation(raw) {
+  return { sentences: list(raw?.sentences, phrase, 8) };
+}
+
+export function normalizeStory(raw) {
+  const questions = list(raw?.questions, (q) => {
+    const question = text(q?.question);
+    const options = Array.isArray(q?.options) ? q.options.map(o => text(String(o ?? ''))).filter(Boolean).slice(0, 4) : [];
+    const answer = Number(q?.answer);
+    if (!question || options.length < 2 || !Number.isInteger(answer) || answer < 0 || answer >= options.length) return null;
+    return { question, options, answer, explanation_es: text(q?.explanation_es) };
+  }, 5);
+
+  return {
+    title: text(raw?.title),
+    title_es: text(raw?.title_es),
+    sentences: list(raw?.sentences, phrase, 24),
+    words: list(raw?.words, word, 8),
+    questions,
+  };
+}

@@ -6,11 +6,12 @@
 
 const NO_SPACE_LANGS = new Set(['ja']);
 
-function normalizeWord(word, lang) {
+function normalizeWord(word, lang, strictAccents = false) {
   let w = word.toLowerCase().normalize('NFKC');
   // Recognizers sometimes drop accents (café → cafe); don't count that as a
-  // miss. Japanese keeps its marks: か and が are different sounds.
-  if (!NO_SPACE_LANGS.has(lang)) w = w.normalize('NFD').replace(/\p{M}/gu, '');
+  // miss unless spelling matters (dictation). Japanese keeps its marks: か and
+  // が are different sounds.
+  if (!strictAccents && !NO_SPACE_LANGS.has(lang)) w = w.normalize('NFD').replace(/\p{M}/gu, '');
   return w.replace(/[’'`]/g, '').replace(/[^\p{L}\p{N}]/gu, '');
 }
 
@@ -23,8 +24,8 @@ function displayUnits(text, lang) {
   return text.split(/\s+/).filter(Boolean);
 }
 
-function tokens(text, lang) {
-  return displayUnits(text, lang).map(w => normalizeWord(w, lang)).filter(Boolean);
+function tokens(text, lang, strictAccents) {
+  return displayUnits(text, lang).map(w => normalizeWord(w, lang, strictAccents)).filter(Boolean);
 }
 
 /** Indices (in `a`) of the tokens that belong to a longest common subsequence with `b`. */
@@ -60,13 +61,14 @@ export function feedbackLabel(score) {
 }
 
 /**
+ * `strictAccents` makes accents count (for typed answers, where spelling matters).
  * @returns {{ score: number, label: string, words: { text: string, ok: boolean }[], heard: string }}
  *   score 0–100; `words` are the target's display units marked as heard or missed.
  */
-export function scoreAttempt(target, heard, lang = 'en') {
+export function scoreAttempt(target, heard, lang = 'en', { strictAccents = false } = {}) {
   const units = displayUnits(String(target || ''), lang);
-  const normalized = units.map(w => normalizeWord(w, lang));
-  const said = tokens(String(heard || ''), lang);
+  const normalized = units.map(w => normalizeWord(w, lang, strictAccents));
+  const said = tokens(String(heard || ''), lang, strictAccents);
 
   // Align only the units that have letters/numbers; punctuation is always "ok".
   const scoredIdx = normalized.map((t, i) => (t ? i : -1)).filter(i => i >= 0);
