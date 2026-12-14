@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.etering.twa",
+      "sha256_cert_fingerprints": [
+        "4C:E1:93:8E:46:E6:E4:D8:5F:CF:58:F5:84:B5:7C:F6:DB:38:5D:C0:F5:F4:44:54:51:15:31:54:0D:60:93:FA"
+      ]
+    }
+  }
+]
