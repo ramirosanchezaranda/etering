@@ -147,8 +147,8 @@ Environment variables:
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Redis used for the shared-key rate limit. **Required on Vercel** for a real limit: serverless instances don't share memory. The `KV_REST_API_URL` / `KV_REST_API_TOKEN` variables that a Vercel KV / Upstash integration injects also work. |
 | `ALLOWED_ORIGINS` | Extra origins allowed to call the API. Same-origin requests are always accepted, so you only need this if the frontend lives on a different domain. |
 | `RATE_WINDOW_MS` / `RATE_MAX` | Rate-limit window and max requests per window per IP for anonymous callers of the shared key (defaults: 60 000 ms / 30). Requests that bring their own `X-Api-Key` bypass this limit. |
-| `ALLOWED_MODELS` | Comma-separated models the shared key may use (default: `llama-3.3-70b-versatile,llama-3.1-8b-instant`). Users with their own key can pick any model. |
-| `VISION_MODEL` / `MAX_IMAGE_CHARS` | Model used by Word Cam (default `meta-llama/llama-4-scout-17b-16e-instruct`) and the max size of the inline image (default 3 000 000 chars). With the shared key, image requests may only use this model. |
+| `ALLOWED_MODELS` | Comma-separated models the shared key may use (default: `openai/gpt-oss-120b,openai/gpt-oss-20b`). Users with their own key can pick any model. |
+| `VISION_MODEL` / `MAX_IMAGE_CHARS` | Model used by Word Cam (default `qwen/qwen3.8-27b`, a preview model on Groq) and the max size of the inline image (default 3 000 000 chars). With the shared key, image requests may only use this model. |
 | `MAX_TOKENS` / `MAX_MESSAGES` / `MAX_INPUT_CHARS` | Server-side caps on every chat request (defaults: 2048 / 80 / 120 000). |
 | `ALLOW_LOCAL_PROVIDER` / `LOCAL_LLM_HOSTS` | The "local" provider makes the server call a URL sent by the browser. It is **off in production** (Vercel or `NODE_ENV=production`) and only reaches loopback hosts; `LOCAL_LLM_HOSTS` adds more (e.g. a LAN IP). |
 | `TRUST_PROXY` | Self-hosting behind nginx/Caddy: set to `1` so the rate limit sees the real client IP. |

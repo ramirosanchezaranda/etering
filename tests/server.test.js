@@ -8,6 +8,7 @@ import {
   isOriginAllowed,
   resolveLocalUrl,
   sanitizeChatBody,
+  groqModelOptions,
   handleChat,
   handleStt,
   withApi,
@@ -36,7 +37,7 @@ function mockRes() {
 
 function chatBody(overrides = {}) {
   return {
-    model: 'llama-3.3-70b-versatile',
+    model: 'openai/gpt-oss-120b',
     messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'hi' }],
     temperature: 0.7,
     max_tokens: 2048,
@@ -190,6 +191,40 @@ test('chat: shared key is rate limited per IP; own key is not', async () => {
     await handleChat(req({ 'x-api-key': 'user-key' }), own);
     assert.equal(own.statusCode, 200);
     assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('config: default models are ones Groq still serves to regular accounts', () => {
+  const cfg = getConfig();
+  assert.deepEqual(cfg.allowedModels, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+  assert.equal(cfg.visionModel, 'qwen/qwen3.8-27b');
+});
+
+test('groq: reasoning models get options that keep the reply as plain JSON', () => {
+  assert.deepEqual(groqModelOptions('openai/gpt-oss-120b'), { reasoning_effort: 'low', include_reasoning: false });
+  assert.deepEqual(groqModelOptions('openai/gpt-oss-20b'), { reasoning_effort: 'low', include_reasoning: false });
+  assert.deepEqual(groqModelOptions('qwen/qwen3.8-27b'), { reasoning_effort: 'none' });
+  assert.deepEqual(groqModelOptions('some-other-model'), {});
+});
+
+test('chat: Groq requests carry the model options; local requests do not', async () => {
+  process.env.GROQ_API_KEY = 'server-key';
+  const realFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (_url, init) => {
+    sent.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ choices: [] }), { status: 200 });
+  };
+  try {
+    await handleChat({ method: 'POST', headers: {}, body: chatBody(), ip: '7.7.7.7' }, mockRes());
+    assert.equal(sent[0].reasoning_effort, 'low');
+    assert.equal(sent[0].include_reasoning, false);
+
+    await handleChat({ method: 'POST', headers: { 'x-provider': 'local', 'x-local-url': 'http://localhost:1234' }, body: chatBody(), ip: '7.7.7.8' }, mockRes());
+    assert.equal(sent[1].reasoning_effort, undefined);
+    assert.equal(sent[1].include_reasoning, undefined);
   } finally {
     globalThis.fetch = realFetch;
   }

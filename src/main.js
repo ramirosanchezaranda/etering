@@ -72,7 +72,7 @@ let useWebSpeech = false;   // true = browser STT, false = Groq Whisper
 let webSpeechPromise = null; // holds the Promise from startWebSpeech()
 let hasServerKey = false;    // true when the backend has its own Groq key configured
 let localProviderEnabled = true; // false when the backend refuses to proxy a local LLM
-let visionModel = 'meta-llama/llama-4-scout-17b-16e-instruct'; // overridden by /api/config
+let visionModel = 'qwen/qwen3.8-27b'; // overridden by /api/config
 
 // ── Turn metrics ─────────────────────────────────────
 // Captured between ptt_down → ptt_up and between TTS.start → TTS.end.
@@ -218,7 +218,7 @@ async function loadSettings() {
   if (model) settingsModel.value = model;
   // A saved model that is no longer offered (e.g. a retired one) leaves the
   // select empty — fall back to the default.
-  if (!settingsModel.value) settingsModel.value = 'llama-3.3-70b-versatile';
+  if (!settingsModel.value) settingsModel.value = 'openai/gpt-oss-120b';
   if (prov) {
     settingsProvider.value = prov;
     toggleProviderUI(prov);
@@ -1004,7 +1004,7 @@ async function processUserInput(text, meta = {}) {
     } else if (isRateLimited) {
       friendly = t('The shared key is busy right now. Wait a moment, or add your own Groq key in Settings for unlimited usage.');
     } else if (isTimeout) {
-      friendly = t('The model took too long. Try again, or pick the "Llama 3.1 8B (fast)" model in Settings.');
+      friendly = t('The model took too long. Try again, or pick the "GPT-OSS 20B (fast)" model in Settings.');
     } else if (isLocalReachError) {
       friendly = t("Can't reach the local LLM server. Is LM Studio / Ollama running on the URL set in Settings?");
     } else {

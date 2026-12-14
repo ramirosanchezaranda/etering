@@ -13,7 +13,7 @@ import { parseSseChunk } from './domain/stream.js';
 let conversationHistory = [];
 let systemPrompt = '';
 let apiKey = '';
-let modelId = 'llama-3.3-70b-versatile';
+let modelId = 'openai/gpt-oss-120b';
 let provider = 'groq';
 let localUrl = 'http://localhost:1234';
 
