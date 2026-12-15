@@ -1,6 +1,7 @@
 // ── eterIng — Main entry point ───────────────────────
 
 import { t, setUiLang, getUiLang, applyI18n } from './i18n.js';
+import { apiUrl } from './api.js';
 import { initAudio, startRecording, stopRecording, isRecording, transcribe, releaseAudio, setAudioApiKey, isWebSpeechSupported, startWebSpeech, stopWebSpeech, isWebSpeechListening, setSpeechLanguage } from './audio.js';
 import { initChat, sendMessage, parseResponse, generateSummary, resetChat, setChatConfig, getHistory } from './chat.js';
 import { initTTS, speak, speakMixed, setTtsLanguage, stop as stopTTS } from './tts.js';
@@ -360,7 +361,7 @@ function showScreen(screen) {
 // ── Initialize ───────────────────────────────────────
 async function fetchServerConfig() {
   try {
-    const res = await fetch('/api/config', { method: 'GET' });
+    const res = await fetch(apiUrl('/api/config'), { method: 'GET' });
     if (!res.ok) return;
     const data = await res.json();
     hasServerKey = !!data?.hasServerKey;
@@ -1230,22 +1231,5 @@ window.__speakPhrase = (btn) => {
   if (text) speak(text, Math.max(0.5, ttsSpeed - 0.15));
 };
 
-// ── Offline support ──────────────────────────────────
-function initOffline() {
-  // The service worker caches the app shell so it opens without internet.
-  // Dev builds skip it so Vite's hot reload isn't served from a cache.
-  if ('serviceWorker' in navigator && import.meta.env.PROD) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch(err => console.warn('SW registration failed', err));
-    });
-  }
-  const banner = document.getElementById('offline-banner');
-  const update = () => banner?.classList.toggle('hidden', navigator.onLine);
-  window.addEventListener('online', update);
-  window.addEventListener('offline', update);
-  update();
-}
-
 // ── Boot ─────────────────────────────────────────────
-initOffline();
 init();
