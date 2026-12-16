@@ -56,7 +56,7 @@ test('config: dev allows the Vite origin and the local provider', () => {
 test('config: on Vercel no extra origins and no local provider by default', () => {
   process.env.VERCEL = '1';
   const cfg = getConfig();
-  assert.deepEqual(cfg.allowedOrigins, []);
+  assert.deepEqual(cfg.allowedOrigins, ['https://localhost']); // solo el origen de la app Android
   assert.equal(cfg.localProviderEnabled, false);
 });
 
@@ -68,6 +68,13 @@ test('origin: same-origin, allow-listed and missing Origin pass; others fail', (
   assert.equal(isOriginAllowed('', 'app.example.com', []), true);
   assert.equal(isOriginAllowed('https://evil.example', 'app.example.com', []), false);
   assert.equal(isOriginAllowed('not a url', 'app.example.com', []), false);
+});
+
+test('origin: the Android app (https://localhost) is always allowed, other localhost ports are not', () => {
+  process.env.VERCEL = '1';
+  const { allowedOrigins } = getConfig();
+  assert.equal(isOriginAllowed('https://localhost', 'app.example.com', allowedOrigins), true);
+  assert.equal(isOriginAllowed('http://localhost:8080', 'app.example.com', allowedOrigins), false);
 });
 
 test('withApi rejects foreign origins with 403 and answers preflight', async () => {

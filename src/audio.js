@@ -1,4 +1,5 @@
 // ── Audio recording module ───────────────────────────
+import { apiUrl } from './api.js';
 
 let mediaRecorder = null;
 let audioChunks = [];
@@ -102,7 +103,7 @@ export async function transcribe(audioData, { language } = {}) {
   const lang = language ?? sttLanguage;
   if (lang) headers['X-Stt-Language'] = lang;
 
-  const res = await fetch('/api/stt', {
+  const res = await fetch(apiUrl('/api/stt'), {
     method: 'POST',
     headers,
     body: audioData.blob,

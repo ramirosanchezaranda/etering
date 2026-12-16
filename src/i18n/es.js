@@ -21,7 +21,6 @@ export default {
   'Auto-play TTS on responses': 'Leer las respuestas en voz alta automáticamente',
   'Interface language': 'Idioma de la interfaz',
   'Save': 'Guardar',
-  "You're offline — Review, History and saved lessons still work. Sessions and new lessons need internet.": 'Estás sin conexión: el repaso, el historial y las lecciones guardadas siguen funcionando. Las sesiones y las lecciones nuevas necesitan internet.',
   'Welcome to eterIng': 'Te damos la bienvenida a eterIng',
   'Practice English by listening, repeating, and absorbing — not studying grammar.': 'Practica inglés escuchando, repitiendo y absorbiendo, no estudiando gramática.',
   'Practice': 'Práctica',

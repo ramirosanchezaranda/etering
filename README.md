@@ -232,9 +232,19 @@ The **Progress** tab shows a **daily goal** (5–30 minutes of voice sessions, y
 
 A day counts when you finish a voice session with at least 3 turns or 5 minutes, or review at least 5 words. The grid shows your current run of consecutive days; missing a day resets it, and after 21 days in a row the challenge is completed and a new run starts. Days are local calendar dates, so practicing twice in one day counts once.
 
-## Install as an app (PWA) and offline use
+## Android app
 
-eterIng is installable (Add to Home Screen on mobile, the install icon in desktop browsers). A service worker (`public/sw.js`) caches the app shell and build assets, so the app opens without internet: **Review**, **History**, the **21-Day** grid, the tech terms list and **Tiny Lessons saved with "Save for offline"** keep working. Anything that needs the model (sessions, new lessons, Slang Hang, Word Cam, the writing coach) needs a connection; an offline banner says so. API calls are never cached. Bump `VERSION` in `sw.js` when changing files in `public/`.
+eterIng es una app nativa de Android (Capacitor, `com.etercore.etering`): la web va **empaquetada dentro del APK**, así que abre sin cargar ningún sitio, el repaso, el progreso y las lecciones guardadas con «Guardar sin conexión» funcionan sin internet, y la app pide el permiso de micrófono de Android. Lo que usa el modelo (sesiones, lecciones nuevas, Slang Hang, Word Cam, corrector) llama al servidor de Vercel y necesita conexión. No es una PWA: no hay manifiesto, service worker ni instalación desde el navegador.
+
+Armar el APK (JDK 17 o 21 y el SDK de Android):
+
+```bash
+npm ci
+npm run build:android      # build con VITE_API_BASE=https://etering.vercel.app + cap sync
+cd android && ./gradlew assembleRelease bundleRelease
+```
+
+El APK queda en `android/app/build/outputs/apk/release/app-release-unsigned.apk` y el AAB en `.../bundle/release/`. Se firman con `zipalign` + `apksigner` y la llave `etering-release.keystore`, que **nunca va al repo**: sin ella no se puede actualizar la app instalada. Para cambiar la URL del servidor, editá `build:android` en `package.json`. El servidor acepta el origen de la app (`https://localhost`) sin configurar `ALLOWED_ORIGINS`. Después de cambiar la web hay que volver a armar el APK.
 
 ## Backup
 

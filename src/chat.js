@@ -1,5 +1,6 @@
 // ── Chat / LLM module ────────────────────────────────
 
+import { apiUrl } from './api.js';
 import { buildSystemPrompt, buildSummaryPrompt, SESSION_KICKOFF } from './prompts.js';
 import {
   extractFirstJsonObject,
@@ -95,7 +96,7 @@ export async function sendMessage(userText, onChunk) {
 
   let res;
   try {
-    res = await fetchWithTimeout('/api/chat', {
+    res = await fetchWithTimeout(apiUrl('/api/chat'), {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify({
@@ -198,7 +199,7 @@ function readableError(status, errText) {
 export async function requestJson({ messages, model = modelId, temperature = 0.5, maxTokens = 1800, timeoutMs = SUMMARY_TIMEOUT_MS }) {
   let res;
   try {
-    res = await fetchWithTimeout('/api/chat', {
+    res = await fetchWithTimeout(apiUrl('/api/chat'), {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens, stream: false }),
