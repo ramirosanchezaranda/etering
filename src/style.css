@@ -2273,3 +2273,12 @@ body {
 .story-option:disabled { cursor: default; }
 .story-feedback { font-size: 0.84rem; margin-top: 6px; color: var(--text-2); }
 .story-feedback:empty { display: none; }
+
+/* ── Pantallas táctiles ───────────────────────────── */
+/* Con menos de 16px, Safari de iPhone hace zoom al tocar un campo. */
+@media (pointer: coarse) {
+  .setup-field input, .setup-field select,
+  .settings-group input, .settings-group select,
+  .input-area #text-input { font-size: 16px; }
+  .setup-nav button { min-height: 44px; }
+}
