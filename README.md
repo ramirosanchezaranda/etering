@@ -154,6 +154,8 @@ Environment variables:
 | `TRUST_PROXY` | Self-hosting behind nginx/Caddy: set to `1` so the rate limit sees the real client IP. |
 | `PORT` | Port for the Express server when self-hosting (defaults to `3001`). |
 
+> **Groq limits:** the free plan caps tokens per minute and requests per day, per model and per organization (every app with a key from the same organization shares them). When a model runs out, the server moves on to the other allowed models; when all of them are out, the app says how long to wait. For steady use, move the key to Groq's Developer plan.
+
 ### Sharing one key with many users
 
 If you set `GROQ_API_KEY` on the backend:

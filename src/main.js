@@ -997,13 +997,16 @@ async function processUserInput(text, meta = {}) {
     const isKeyError = /api.key|unauthorized|401|invalid.*key/i.test(errMsg);
     const isTimeout = /timed out|too long/i.test(errMsg);
     const isLocalReachError = /fetch failed|ECONNREFUSED|connect/i.test(errMsg);
-    const isRateLimited = /rate limit|429/i.test(errMsg);
+    const isRateLimited = err.status === 429 || /rate limit|429/i.test(errMsg);
 
     let friendly;
     if (isKeyError) {
       friendly = t('API key issue: {error}. Open Settings (gear icon) and check your Groq API key.', { error: errMsg });
     } else if (isRateLimited) {
-      friendly = t('The shared key is busy right now. Wait a moment, or add your own Groq key in Settings for unlimited usage.');
+      const minutes = Math.ceil((err.retryAfter || 60) / 60);
+      friendly = minutes > 1
+        ? t("Today's free quota ran out. The tutor answers again in about {minutes} min, or add your own Groq key in Settings.", { minutes })
+        : t('The tutor is getting too many messages. Try again in a minute.');
     } else if (isTimeout) {
       friendly = t('The model took too long. Try again, or pick the "GPT-OSS 20B (fast)" model in Settings.');
     } else if (isLocalReachError) {

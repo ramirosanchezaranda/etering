@@ -23,8 +23,10 @@ const REQUEST_TIMEOUT_MS = 45_000;
 const SUMMARY_TIMEOUT_MS = 60_000;
 
 // The server caps message count and size, so long sessions send only the
-// most recent turns (the system prompt is always kept).
-const MAX_CONTEXT_MESSAGES = 40;
+// most recent turns (the system prompt is always kept). Groq also counts the
+// room asked for the reply against the per-minute quota, so both stay tight.
+const MAX_CONTEXT_MESSAGES = 20;
+const TURN_MAX_TOKENS = 1500;
 const MAX_SUMMARY_MESSAGES = 80;
 
 function messagesForRequest() {
@@ -103,7 +105,7 @@ export async function sendMessage(userText, onChunk) {
         model: modelId,
         messages: messagesForRequest(),
         temperature: 0.7,
-        max_tokens: 2048,
+        max_tokens: TURN_MAX_TOKENS,
         stream: true,
       }),
     }, REQUEST_TIMEOUT_MS);
@@ -119,8 +121,7 @@ export async function sendMessage(userText, onChunk) {
   if (!res.ok) {
     conversationHistory.pop();
     const errText = await res.text();
-    const msg = readableError(res.status, errText);
-    throw new Error(msg);
+    throw requestError(res, errText);
   }
 
   // Parse SSE stream
@@ -176,6 +177,14 @@ export function getChatConfig() {
   return { provider, model: modelId };
 }
 
+/** An Error that also knows how long to wait, when the quota ran out. */
+function requestError(res, text) {
+  const err = new Error(readableError(res.status, text));
+  err.status = res.status;
+  err.retryAfter = Number(res.headers.get('retry-after')) || 0;
+  return err;
+}
+
 function readableError(status, errText) {
   let msg = `Error ${status}`;
   try {
@@ -210,7 +219,7 @@ export async function requestJson({ messages, model = modelId, temperature = 0.5
   }
 
   const text = await res.text();
-  if (!res.ok) throw new Error(readableError(res.status, text));
+  if (!res.ok) throw requestError(res, text);
 
   let content = '';
   try {
