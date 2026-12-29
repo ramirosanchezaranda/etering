@@ -1304,7 +1304,7 @@ body {
   animation: tts-pulse 1.4s ease-in-out infinite;
 }
 #chat-screen.tts-speaking .btn-record::after {
-  content: 'Hold to interrupt';
+  content: attr(data-hint);
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
