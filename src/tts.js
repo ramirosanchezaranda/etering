@@ -4,6 +4,7 @@ import { getLanguage, DEFAULT_LANGUAGE } from './languages.js';
 
 let synth = null;
 let currentUtterance = null;
+let finishCurrent = null; // settles the utterance being waited for
 let defaultLang = DEFAULT_LANGUAGE;
 // Bumped on every speak()/stop() so a multi-part utterance stops when
 // something else starts speaking or the student interrupts.
@@ -68,8 +69,10 @@ function speakOne(text, rate, voiceSpec, gen) {
     const finish = () => {
       clearTimeout(guard);
       currentUtterance = null;
+      if (finishCurrent === finish) finishCurrent = null;
       resolve();
     };
+    finishCurrent = finish;
 
     currentUtterance = new SpeechSynthesisUtterance(clean);
     currentUtterance.voice = pickVoice(voiceSpec);
@@ -128,6 +131,8 @@ export async function speakMixed(text, rate = 0.9, lang = defaultLang) {
 export function stop() {
   generation += 1;
   if (synth) synth.cancel();
+  // Some engines don't fire onend on cancel; whoever waits must not hang.
+  finishCurrent?.();
   currentUtterance = null;
 }
 

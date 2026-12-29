@@ -165,6 +165,7 @@ export default {
   'End this session and see your summary?': '¿Terminar la sesión y ver el resumen?',
   'Generating summary...': 'Generando el resumen...',
   "Couldn't generate summary, but your session was saved.": 'No se pudo generar el resumen, pero la sesión quedó guardada.',
+  'Hold to interrupt': 'Mantén presionado para interrumpir',
   'Hold to interrupt and talk': 'Mantén presionado para interrumpir y hablar',
   'Hold to talk': 'Mantén presionado para hablar',
 

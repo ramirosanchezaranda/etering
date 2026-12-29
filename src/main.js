@@ -64,6 +64,7 @@ const groupApiKey      = document.getElementById('group-api-key');
 const groupLocalUrl    = document.getElementById('group-local-url');
 
 let isProcessing = false;
+let tutorTurn = null; // the turn whose reply is being spoken: { stopped, wake, done }
 let audioReady = false;
 let autoTTS = true;
 let ttsSpeed = 0.9;
@@ -664,6 +665,7 @@ async function handleStart(options = {}) {
 
 // ── Recording (PTT) ─────────────────────────────────
 async function handleRecordStart() {
+  await interruptTutor();
   if (isProcessing || practice) return;
   if (!useWebSpeech && !audioReady) return;
 
@@ -808,6 +810,7 @@ async function togglePractice(btn) {
     if (practice.btn === btn) await finishPractice();
     return;
   }
+  await interruptTutor();
   if (isProcessing || isRecording() || isWebSpeechListening()) return;
 
   const resultEl = btn.nextElementSibling?.classList.contains('practice-result') ? btn.nextElementSibling : null;
@@ -881,7 +884,9 @@ async function finishPractice() {
 // ── Send text ────────────────────────────────────────
 async function handleSendText() {
   const text = textInput.value.trim();
-  if (!text || isProcessing) return;
+  if (!text) return;
+  await interruptTutor();
+  if (isProcessing) return;
 
   ensureTurnInputReady('text');
   if (sessionMachine.can('text_submit')) {
@@ -892,6 +897,25 @@ async function handleSendText() {
   textInput.value = '';
   addUserMessage(text);
   await processUserInput(text, { inputSource: 'text' });
+}
+
+// ── Barge-in ─────────────────────────────────────────
+/** Cut the tutor's speech short so the student can talk, type or practice. */
+async function interruptTutor() {
+  const turn = tutorTurn;
+  if (!turn) return;
+  turn.stopped = true;
+  turn.wake?.();
+  stopTTS();
+  await turn.done;
+}
+
+/** A silence between two phrases that ends early if the student interrupts. */
+function pauseSpeech(turn, ms) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    turn.wake = () => { clearTimeout(timer); resolve(); };
+  });
 }
 
 // ── Process user input ───────────────────────────────
@@ -933,6 +957,9 @@ async function processUserInput(text, meta = {}) {
       }
       ttsStartedAt = Date.now();
       setSpeakingUI(true);
+      const turn = { stopped: false, wake: null, finish: null };
+      turn.done = new Promise((resolve) => { turn.finish = resolve; });
+      tutorTurn = turn;
       try {
         await speakReply(uiData.reply);
 
@@ -942,22 +969,22 @@ async function processUserInput(text, meta = {}) {
         // actually happens.
         const isBilingualBridge = parsed?.soft_correction?.reason === 'bilingual_bridge';
         const recastText = isBilingualBridge ? (parsed.soft_correction.recast || '') : '';
-        if (recastText) {
-          await new Promise(r => setTimeout(r, 450));
-          await speak(recastText, ttsSpeed);
-          await new Promise(r => setTimeout(r, 600));
-          await speak(recastText, Math.max(0.55, ttsSpeed - 0.2));
+        if (recastText && !turn.stopped) {
+          await pauseSpeech(turn, 450);
+          if (!turn.stopped) await speak(recastText, ttsSpeed);
+          if (!turn.stopped) await pauseSpeech(turn, 600);
+          if (!turn.stopped) await speak(recastText, Math.max(0.55, ttsSpeed - 0.2));
         }
 
         // In shadowing mode, play the echo phrase twice: once as reference,
         // then at slightly slower pace so the student can shadow along.
         if (sessionMode === 'shadowing') {
           const shadowText = uiData?.echo_phrase?.phrase || uiData?.echo_phrase?.text || '';
-          if (shadowText) {
-            await new Promise(r => setTimeout(r, 400));
-            await speak(shadowText, ttsSpeed);
-            await new Promise(r => setTimeout(r, 600));
-            await speak(shadowText, Math.max(0.55, ttsSpeed - 0.15));
+          if (shadowText && !turn.stopped) {
+            await pauseSpeech(turn, 400);
+            if (!turn.stopped) await speak(shadowText, ttsSpeed);
+            if (!turn.stopped) await pauseSpeech(turn, 600);
+            if (!turn.stopped) await speak(shadowText, Math.max(0.55, ttsSpeed - 0.15));
           }
         }
       } finally {
@@ -1025,6 +1052,8 @@ async function processUserInput(text, meta = {}) {
     });
   } finally {
     isProcessing = false;
+    tutorTurn?.finish();
+    tutorTurn = null;
   }
 }
 
@@ -1202,6 +1231,7 @@ function scrollToBottom() {
 function setSpeakingUI(speaking) {
   if (speaking) {
     chatScreen.classList.add('tts-speaking');
+    btnRecord.dataset.hint = t('Hold to interrupt');
     btnRecord.setAttribute('title', t('Hold to interrupt and talk'));
   } else {
     chatScreen.classList.remove('tts-speaking');
